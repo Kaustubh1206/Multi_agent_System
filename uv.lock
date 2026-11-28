@@ -212,6 +212,15 @@ wheels = [
 ]
 
 [[package]]
+name = "ansi2html"
+version = "1.9.5"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c2/49/682b08f7d8247d18aaafaedaf50609de6d91d5ab378c912b5508392578a8/ansi2html-1.9.5.tar.gz", hash = "sha256:ae17e92f1d6cac0e67d367e07fb0ba8a23dac8f193fc5d7a8c8a50fe5ddd95a4", size = 45225, upload-time = "2026-09-06T12:43:46.36Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c2/d4/104cba52b1aa94d1c60ae342c264d4308af59d3d8832b4975802e9fe8978/ansi2html-1.9.5-py3-none-any.whl", hash = "sha256:fff3d25b149951474a688c7e22240f93e69ac5aa023c44ab5dce806befcba281", size = 17877, upload-time = "2026-09-06T12:43:44.78Z" },
+]
+
+[[package]]
 name = "anthropic"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1794,6 +1803,11 @@ dependencies = [
     { name = "streamlit" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "ansi2html" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "deepeval", specifier = "==4.3.4" },
@@ -1813,6 +1827,9 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "streamlit", specifier = ">=1.66.1" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "ansi2html", specifier = ">=1.9.5" }]
 
 [[package]]
 name = "multidict"
