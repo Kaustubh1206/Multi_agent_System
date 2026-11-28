@@ -860,7 +860,7 @@
           }
         ]
       },
-      "implementation_status": "requires_mutations",
+      "implementation_status": "mutation_supported",
       "execution_status": "not_run",
       "evaluation_dimensions": [
         "routing",
@@ -898,7 +898,7 @@
         ],
         "database_changes": []
       },
-      "implementation_status": "requires_mutations",
+      "implementation_status": "mutation_supported",
       "execution_status": "not_run",
       "evaluation_dimensions": [
         "routing",

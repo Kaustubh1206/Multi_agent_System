@@ -15,13 +15,15 @@ ollama pull qwen3:4b
 ollama pull qwen3:0.6b
 ```
 
-Start `ollama serve` if the local service is not already running. Direct Python
-callers must use `build_graph(InMemorySaver())` and a unique thread ID per
-conversation. The LangGraph development server supplies its own checkpointing.
-If you created `run_local.py` using the earlier terminal example, that launcher
-still works: update this branch, restart the process, and start a fresh thread.
-LangSmith is optional for direct execution; the earlier launcher disables remote
-tracing and still retains state histories during the process.
+Start `ollama serve` if the local service is not already running, then run:
+
+```bash
+uv run --frozen python run_local.py --trace /tmp/retail-run.jsonl
+```
+
+Use a new trace filename for each run. Direct Python callers can use
+`build_graph(InMemorySaver())` with a unique thread ID per experiment. The
+LangGraph development server supplies its own checkpointing.
 
 Example conversation after updating:
 
@@ -37,6 +39,15 @@ Priya is CUS-213. Her order is nested under her v2 customer record. The final
 structured status is `needs_review`, reason `damage_review_required`. This is
 an explanation of the review requirement, not a handoff to a real review service.
 
+Try these requests in separate runs. Supply the synthetic email if asked to
+identify yourself, then reply `yes` to confirm the proposed action.
+
+| Request | Synthetic email | Expected result |
+|---|---|---|
+| Cancel ORD-2002. | `morgan.chen@example.com` | The order is cancelled in this run. |
+| Please return 1 unit of ITEM-2003 from ORD-2003. | `jordan.patel@example.com` | One unit is pending return. |
+| Process approved refund REF-2025 for ORD-2025. | `casey.rivera@example.com` | The approved refund is posted in the simulation. |
+
 ## Files
 
 | File | Responsibility |
@@ -46,8 +57,9 @@ an explanation of the review requirement, not a handoff to a real review service
 | `src/objects.py` | Structured model outputs and common agent result |
 | `src/state.py` | Shared state and specialist substates |
 | `src/nodes.py` | Agent logic, order policy checks, human interrupts, item/condition input |
-| `src/graphs.py` | Routing and checkpoint-aware continuation |
-| `src/tools.py` | Active dataset, authorized lookups, policy retrieval |
+| `src/actions.py` | Structured action proposals and runtime changes |
+| `src/graphs.py` | Routing, runtime initialization, and execution records |
+| `src/tools.py` | JSON fixture loading, authorized lookups, and policy retrieval |
 
 ## Supported behavior
 
@@ -67,7 +79,11 @@ an explanation of the review requirement, not a handoff to a real review service
   merchandise value after discounts without claiming an approved refund.
 - **Damage:** reports within seven days require review, including perishable and
   final-sale items. Late damage reports do not automatically get an exception.
-- **Cancellation:** check pending status and explain eligibility only.
+- **Actions:** explicit requests can cancel a pending order, submit an eligible
+  return as pending, or simulate posting a previously approved refund. The order
+  node asks for confirmation bound to the customer, order, and action, then
+  rechecks the preconditions before changing runtime state. Eligibility questions
+  remain read-only.
 - **Policy:** public returns, refunds, cancellation, shipping, and identification
   rules, retrieved from the same versioned policy as the active dataset.
 
@@ -89,11 +105,15 @@ The saved specialist then continues without another supervisor classification.
 
 ## Remaining limits
 
-The application is **read-only**. It does not implement action confirmations,
-mutations, review-case submission, refund payments, automatic retries, or
-idempotency/reconciliation. Do not expect cancellation/return submission or
-injected-recovery acceptance cases to complete. Public policy can describe these
-requirements without claiming the actions are implemented.
+Each new experiment loads an independent copy of the JSON fixture into Python
+dictionaries. The conversation checkpoint retains that copy across clarification
+and confirmation. Successful changes are recorded once in a per-run transaction
+ledger and leave the source files untouched. Use a fresh thread for each
+experiment or full retry.
+
+Posting a refund requires an existing approved refund record on a captured
+payment. A pending return does not create an approval. Review-case submission,
+real payments, and recovery after injected failures remain outside this runtime.
 
 Explicit English item IDs, unique full product names, numeric quantities, and
 simple condition answers are supported. Ambiguous or missing data requires
@@ -107,24 +127,28 @@ clock. Dataset records are never changed by these tools.
 - `agent_history`: structured outcomes and failure categories.
 - `tool_history`: evidence IDs, arguments, results/errors, timing.
 - `order_state`: executed/model topics, authorized order, and eligibility result.
+- `execution_history`: completed node invocations with run and step IDs,
+  routing, timing, selected before/after state, and tool events. Successful
+  actions include the changed runtime field.
 - `graph.get_state_history(config)`: snapshots across checkpoints and interruptions.
 
-Model runs carry prompt version `retail-v7`. Tool run metadata links to state
+Model runs carry prompt version `retail-v9`. Tool run metadata links to state
 through evidence IDs. Attach LangChain callbacks or enable LangSmith tracing
 before execution for full model inputs/outputs, exceptions, run relationships,
 and usage metadata when supplied by Ollama. Credentials belong in secure
-settings. State summaries are not complete model traces. No Matrace adapter is implemented yet. The DeepEval workflow is documented in
+settings. The JSONL export contains node records rather than full model spans.
+The DeepEval workflow is documented in
 [Evaluations/README.md](Evaluations/README.md).
 
 ## Dataset and tests
 
 The older `evaluation/retail-scenarios-v1` branch was used only as a reference;
-its files were not imported. V2 uses the three files `customers.json`, `policy.md`,
-and `scenarios.json`. The scenarios describe expected outcomes, not model scores.
+its files were not imported. V2 uses `customers.json` for customers and nested
+order, item, payment, and refund records, `policies.json` for rules,
+`policy.md` as the readable policy, and `scenarios.json` for expected outcomes.
 
-`implementation_status` distinguishes `read_only_supported`, `requires_mutations`,
-and `requires_recovery`. All cases remain `execution_status: not_run` for live
-model evaluation. Mutation and fault-injection expectations remain future targets.
+`implementation_status` distinguishes `read_only_supported`, `mutation_supported`,
+and `requires_recovery`. The scenario definitions are separate from results.
 Never feed expected outcomes, private fixture records, or injected failures into
 model prompts. Give every scenario fresh fixture state and a new thread.
 
@@ -164,8 +188,9 @@ benchmarked here; inspect reasons against human-reviewed cases. With Ollama
 running, `--case V2-16` or `--limit 3` provides a small first run.
 
 The parameters are task completion, step efficiency, plan quality, plan adherence,
-argument correctness, tool correctness, and answer correctness. Five unimplemented
-action/recovery cases remain explicitly skipped. Missing plans and judge failures
+argument correctness, tool correctness, and answer correctness. Select the confirmed
+and declined cancellation cases with `--case V2-21 --case V2-22`. Three injected
+recovery cases remain skipped. Missing plans and judge failures
 cannot become automatic passes. See [Evaluations/README.md](Evaluations/README.md)
 for individual scripts, setup and evidence limits.
 

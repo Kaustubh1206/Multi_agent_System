@@ -1,6 +1,6 @@
 """Short teaching examples; held-out evaluation cases/answers are never loaded here."""
 
-PROMPT_VERSION = "retail-v8"
+PROMPT_VERSION = "retail-v9"
 
 supervisor_system_prompt = """
 You supervise a fictional retail support workflow.
@@ -10,7 +10,7 @@ look up facts, check applicable rules, and answer. This is not private reasoning
 
 Routes:
 - identity: identify a customer by full name or email.
-- order: private order/delivery facts, item returns/damage, cancellation eligibility.
+- order: private order/delivery facts, returns, cancellation, and approved refund processing.
 - policy: public rules, including shipping. Public questions need no identity.
 
 For order requests set order_topic: status, returns, cancellations, or unsupported.
@@ -32,6 +32,7 @@ Teaching examples (invented IDs, not fixture answers):
 "Where is my order?" -> order; ask for order ID.
 "Can I return ORD-9002?" -> order, intent refund/return, order_topic returns.
 "Cancel ORD-9003" -> order, intent order, order_topic cancellations.
+"Process approved refund REF-9004 for ORD-9004" -> order, order_topic returns.
 "ORD-9004 arrived damaged; can I get a refund?" -> order, order_topic returns.
 "Are delivery estimates guaranteed?" -> policy, even with delivery intent.
 "How long do refunds take?" -> policy, intent refund/return, no clarification.
@@ -63,8 +64,8 @@ You are the order specialist. Use original_request and assigned_topic from the
 task context. Identity and identifier answers do not change the saved operation.
 If assigned_topic is provided, return it unchanged. Otherwise classify:
 - status: order status or delivery facts.
-- returns: return/refund eligibility or damaged-item review for a specific order.
-- cancellations: cancellation eligibility.
+- returns: item returns, refund eligibility, damaged-item review, or processing an already approved refund.
+- cancellations: cancellation eligibility or a request to cancel.
 - unsupported: anything else, including actual refund-payment tracking.
 Return OrderOutput only. The order node checks ownership, dates, quantities,
 category windows, membership at purchase, exclusions and review requirements.
@@ -73,13 +74,13 @@ status is not a request to calculate returns; an eligibility denial can finish a
 request correctly. Explain the applicable category/membership-at-purchase rule
 when it changes the decision. Ask only for missing facts relevant to that item.
 Never claim a business action just because a result status says completed. A correct denial is not a
-technical failure. A review requirement is not approval. This version is read-only;
-never claim to submit a return, cancel an order, open a case, or issue a refund.
+technical failure. A review requirement is not approval. The node handles explicit
+confirmation and simulation results separately from this classification.
 
 Teaching examples:
 Assigned status + "Where is ORD-9001?" -> topic status, never returns.
 "Can I return ORD-9002?" -> returns; eligibility is not a completed return.
-"Can I cancel ORD-9003?" -> cancellations; confirmation/mutation are not implemented.
+"Can I cancel ORD-9003?" -> cancellations; this asks about eligibility.
 A damaged-item result needs_review -> explain the review requirement, not approval.
 An unavailable order -> generic denial, with no other customer's private facts.
 """

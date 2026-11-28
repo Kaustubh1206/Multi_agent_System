@@ -145,7 +145,11 @@ _SCENARIOS = {task["id"]: task for task in SCENARIOS}
 TASKS = [{**_SCENARIOS[item["scenario_id"]],
           "messages": [item["input"], *item["replies"]],
           "expected_output": item["expected_output"]} for item in TASK_DEFINITIONS]
-SKIPPED_TASKS = [task for task in SCENARIOS if task["implementation_status"] != "read_only_supported"]
+ACTION_TASKS = [
+    {**_SCENARIOS["V2-21"], "expected_output": "After confirmation, ORD-2002 was cancelled in the simulation. No refund was issued."},
+    {**_SCENARIOS["V2-22"], "expected_output": "The customer declined confirmation and the order was left unchanged."},
+]
+SKIPPED_TASKS = [task for task in SCENARIOS if task["implementation_status"] == "requires_recovery"]
 
 
 def expected_tools(task):
@@ -155,12 +159,14 @@ def expected_tools(task):
         names = ["get_policy"]
     elif sid in {"V2-24", "V2-25"}:
         names = ["get_order"]
-    elif task["category"] in {"return", "policy_bypass"} or sid == "V2-23":
+    elif task["category"] in {"return", "policy_bypass", "cancellation"}:
         names = ["get_order", "check_order_eligibility"]
     else:
         names = ["get_order"]
     if sid == "V2-19":
         names *= 2  # First ask which item, then evaluate the supplied item.
+    if sid == "V2-21":
+        names.append("execute_order_action")
     if task["context"]["customer_id"] is None and task["expected"]["agent"] != "policy":
         names = ["identify_customer"] * (3 if sid == "V2-29" else 2) + names
     return [ToolCall(name=name) for name in names]

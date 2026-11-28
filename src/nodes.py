@@ -1,5 +1,6 @@
 import json
 import re
+from copy import deepcopy
 from datetime import date, datetime, timezone
 from time import perf_counter
 from uuid import uuid4
@@ -7,9 +8,11 @@ from uuid import uuid4
 from langchain_core.tools import tool
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 from pydantic import ValidationError
 
+from .actions import PendingAction, apply_confirmed_action, approved_refund, confirmation_choice, requested_action
 from .models import specialist_model, supervisor_model
 from .objects import AgentResult, IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
 from .prompts import (identity_system_prompt, order_system_prompt,
@@ -33,14 +36,17 @@ policy_llm = specialist_model.with_structured_output(PolicyOutput).with_config(
 )
 
 
-def call_tool(tool, arguments, events):
+def call_tool(tool, arguments, events, database=None):
     """Native tool spans plus a compact state record linked to the agent result."""
     event = {"id": str(uuid4()), "tool": tool.name, "arguments": arguments,
              "started_at": datetime.now(timezone.utc).isoformat()}
     started = perf_counter()
     events.append(event)
     try:
-        event["result"] = tool.invoke(arguments, config={"metadata": {"evidence_id": event["id"]}})
+        config = {"metadata": {"evidence_id": event["id"]}}
+        if database is not None:
+            config["configurable"] = {"retail_database": database}
+        event["result"] = tool.invoke(arguments, config=config)
         return event["result"]
     except Exception as exc:
         event["error"] = type(exc).__name__
@@ -83,6 +89,7 @@ def customer_id(state):
 
 ORDER_ID = re.compile(r"\bORD-\d+\b", re.IGNORECASE)
 EMAIL = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
+REFUND_ID = re.compile(r"\bREF-\d+\b", re.IGNORECASE)
 
 
 def latest_order_id(messages):
@@ -103,7 +110,8 @@ def supervisor_node(state: RetailState) -> dict:
         new_messages.append(HumanMessage(content=reply.strip()))
 
     messages = [*state["messages"], *new_messages]
-    order_id = latest_order_id(messages) or state.get("order_id")
+    order_id = (state["order_id"] if new_messages and state.get("pending_action")
+                else latest_order_id(messages) or state.get("order_id"))
     pending = state.get("pending_agent")
     previous_result = state.get("agent_result") or {}
     if not pending and previous_result.get("status") == "needs_information":
@@ -127,7 +135,7 @@ def supervisor_node(state: RetailState) -> dict:
     except Exception as exc:
         update = failure("supervisor", exc, [])
         update["messages"] = new_messages + update["messages"]
-        return {**update, "order_id": order_id}
+        return {**update, "order_id": order_id, "pending_action": None}
 
     decision = response.model_dump()
     decision["customer_request"] = next((message.content for message in reversed(messages)
@@ -135,13 +143,17 @@ def supervisor_node(state: RetailState) -> dict:
     # Preserve explicit identifiers even if the classifier omits/hallucinates them.
     decision["order_id"] = order_id
     decision["user_id"] = response.user_id or state.get("user_id")
-    if response.intent == "unsupported":
+    action = requested_action(decision["customer_request"])
+    if action:
+        decision["next_agent"] = "order"
+        decision["order_topic"] = "cancellations" if action == "cancel_order" else "returns"
+    if response.intent == "unsupported" and not action:
         update = finish(AgentResult(
             agent="supervisor", status="denied", reason_code="unsupported_request",
             customer_message="I can help with retail identity, order, and policy questions.",
         ))
         update["messages"] = new_messages + update["messages"]
-        return {**decision, **update, "supervisor_history": [decision]}
+        return {**decision, **update, "pending_action": None, "supervisor_history": [decision]}
     if response.intent in {"order", "delivery"} and response.next_agent != "policy":
         decision["next_agent"] = "order"
     if decision["next_agent"] == "order":
@@ -159,7 +171,7 @@ def supervisor_node(state: RetailState) -> dict:
             decision["clarification_question"] = None
     if decision["clarification_question"]:
         new_messages.append(AIMessage(content=decision["clarification_question"]))
-    return {**decision, "messages": new_messages, "agent_result": None,
+    return {**decision, "messages": new_messages, "agent_result": None, "pending_action": None,
             "pending_agent": pending, "supervisor_history": [decision]}
 
 
@@ -185,7 +197,7 @@ def identity_node(state: RetailState) -> dict:
             if not name or not any(name.casefold() in message.content.casefold() for message in name_sources):
                 name = None
             identity = {"name": name, "email": email}
-        found = call_tool(identify_customer, identity, events)
+        found = call_tool(identify_customer, identity, events, state.get("runtime_database"))
         if found["status"] != "matched":
             question = ("Please provide your full name or email address."
                         if found["status"] == "missing_information" else
@@ -355,19 +367,19 @@ def order_return_decision(order, item_id, quantity, today, condition=None, packa
 def check_order_eligibility(customer_id: str, order_id: str, topic: str,
                             item_id: str | None = None, quantity: int | None = None,
                             condition: str | None = None, packaging: bool | None = None,
-                            seal: str | None = None) -> dict:
+                            seal: str | None = None, config: RunnableConfig = None) -> dict:
     """Check returns/cancellation rules against the dataset clock and an authorized order."""
     # Recheck authorization here instead of trusting a model-supplied order record.
-    lookup = get_order.func(customer_id, order_id)
-    if lookup["status"] != "found":
+    database = retail_tools.runtime_database(config)
+    order = retail_tools.owned_order(database, customer_id, order_id)
+    if order is None:
         return {"status": "unavailable"}
-    order = lookup["order"]
-    policy = get_policy.func(topic)
+    policy = get_policy.func(topic, {"configurable": {"retail_database": database}})
     if policy["status"] != "found":
         return {"status": "unsupported"}
     result = {"status": "checked", "policy_version": policy["version"], "rule": policy["answer"]}
     if "items" in order:
-        today = date.fromisoformat(retail_tools.load_customers()["evaluation_date"])
+        today = date.fromisoformat(database["evaluation_date"])
         result["evaluation_date"] = today.isoformat()
         if topic == "returns":
             result.update(order_return_decision(order, item_id, quantity, today, condition, packaging, seal))
@@ -380,7 +392,7 @@ def check_order_eligibility(customer_id: str, order_id: str, topic: str,
                           "No cancellation or refund has been performed.")
         return result
     if topic == "returns":
-        today = date.fromisoformat(retail_tools.load_customers()["evaluation_date"])
+        today = date.fromisoformat(database["evaluation_date"])
         age = ((today - date.fromisoformat(order["delivered_on"])).days
                if order["delivered_on"] else None)
         eligible = order["status"] == "delivered" and order["returnable"] and age is not None and 0 <= age <= 30
@@ -388,6 +400,101 @@ def check_order_eligibility(customer_id: str, order_id: str, topic: str,
     elif topic == "cancellations":
         result.update(eligible=order["status"] == "pending")
     return result
+
+
+@tool
+def execute_order_action(proposal: dict, reply: str, config: RunnableConfig) -> dict:
+    """Apply one explicitly confirmed action to the order node's private working copy."""
+    action = PendingAction.model_validate(proposal)
+    if confirmation_choice(reply, action) != "confirmed":
+        return {"status": "denied", "reason_code": "confirmation_required"}
+    database = config["configurable"]["retail_database"]
+    prior = database["transactions"].get(action.operation_id)
+    if prior:
+        if prior["request"] != action.model_dump():
+            return {"status": "denied", "reason_code": "operation_conflict"}
+        return {**prior["result"], "replayed": True}
+    eligibility = {}
+    if action.action != "process_refund":
+        topic = "cancellations" if action.action == "cancel_order" else "returns"
+        eligibility = check_order_eligibility.func(
+            action.customer_id, action.order_id, topic, action.item_id, action.quantity,
+            action.condition, action.packaging, action.seal, config)
+    return apply_confirmed_action(database, action, eligibility)
+
+
+def request_confirmation(action, events, references, order_state, explanation=""):
+    question = f"{explanation} Confirm that you want me to {action.description()}. Reply yes or no.".strip()
+    return finish(AgentResult(
+        agent="order", status="needs_information", reason_code="action_confirmation_required",
+        customer_message=question, question=question,
+        references=references, evidence=[event["id"] for event in events],
+    ), events, order_state=order_state, pending_action=action.model_dump())
+
+
+def resolve_confirmation(state, references, events):
+    action = PendingAction.model_validate(state["pending_action"])
+    order_state = state.get("order_state", {})
+    if (action.customer_id, action.order_id) != (references["customer_id"], references["order_id"]):
+        return finish(AgentResult(
+            agent="order", status="denied", reason_code="action_context_changed",
+            customer_message="The confirmed action no longer matches this customer and order.",
+        ), pending_action=None)
+    reply = state["messages"][-1].content
+    choice = confirmation_choice(reply, action)
+    if choice == "clarify":
+        return request_confirmation(action, events, references, order_state)
+    if choice == "declined":
+        return finish(AgentResult(
+            agent="order", status="completed", reason_code="action_declined",
+            customer_message="I left the order unchanged.", references=references,
+        ), pending_action=None)
+
+    # Publish the copy only after a successful tool result. Earlier checkpoints and
+    # evidence retain their original values.
+    database = deepcopy(state["runtime_database"])
+    result = call_tool(execute_order_action, {"proposal": action.model_dump(), "reply": reply}, events, database)
+    if result["status"] != "completed":
+        return finish(AgentResult(
+            agent="order", status="denied", reason_code=result["reason_code"],
+            customer_message=result.get("explanation") or "The action no longer meets the requirements. No change was made.",
+            references=references, evidence=[events[-1]["id"]],
+        ), events, pending_action=None)
+
+    messages = {
+        "cancel_order": f"Order {action.order_id} was cancelled in this simulation. No refund was issued.",
+        "submit_return": f"A return for {action.quantity} unit(s) of {action.item_id} was submitted and is pending. No refund was issued.",
+        "process_refund": f"Approved refund {action.refund_id} was posted to the original payment method in this simulation.",
+    }
+    record = retail_tools.owned_order(database, action.customer_id, action.order_id)
+    return finish(AgentResult(
+        agent="order", status="completed", reason_code=result["reason_code"],
+        customer_message=messages[action.action], references={**references, "operation_id": action.operation_id},
+        evidence=[events[-1]["id"]],
+    ), events, pending_action=None, runtime_database=database,
+        order_state={**order_state, "record": deepcopy(record), "execution": result})
+
+
+def propose_refund(order, texts, events, references, order_state):
+    refund_id = next((match.group().upper() for text in reversed(texts) if (match := REFUND_ID.search(text))), None)
+    if not refund_id:
+        question = "What is the approved refund ID?"
+        return finish(AgentResult(
+            agent="order", status="needs_information", reason_code="refund_id_required",
+            customer_message=question, question=question, references=references,
+            evidence=[event["id"] for event in events],
+        ), events, order_state=order_state)
+    refund, reason = approved_refund(order, refund_id)
+    if reason:
+        return finish(AgentResult(
+            agent="order", status="denied", reason_code=reason,
+            customer_message=("That refund is already posted." if reason == "refund_already_posted"
+                              else "No approved refund for that ID is available to process."),
+            references=references, evidence=[event["id"] for event in events],
+        ), events, order_state=order_state)
+    action = PendingAction(operation_id=str(uuid4()), action="process_refund", **references, refund_id=refund_id,
+                           item_id=refund["item_id"], quantity=refund["quantity"], amount_cents=refund["amount_cents"])
+    return request_confirmation(action, events, references, order_state)
 
 
 def order_node(state: RetailState) -> dict:
@@ -403,9 +510,13 @@ def order_node(state: RetailState) -> dict:
         ))
     references = {"customer_id": owner, "order_id": order_id}
     try:
+        if state.get("pending_action"):
+            return resolve_confirmation(state, references, events)
+        database = state.get("runtime_database")
         original_request = state.get("customer_request") or next(
             (message.content for message in state["messages"] if isinstance(message, HumanMessage)), ""
         )
+        action_requested = requested_action(original_request)
         assigned_topic = state.get("order_topic")
         topic_source = "supervisor"
         if assigned_topic is None:
@@ -428,7 +539,7 @@ def order_node(state: RetailState) -> dict:
                 agent="order", status="denied", reason_code="unsupported_order_request",
                 customer_message="I can check order status and return or cancellation eligibility, but cannot access refund-payment status or perform actions.",
             ), order_state=order_state)
-        lookup = call_tool(get_order, references, events)
+        lookup = call_tool(get_order, references, events, database)
         if lookup["status"] != "found":
             return finish(AgentResult(
                 agent="order", status="denied", reason_code="order_unavailable",
@@ -436,16 +547,33 @@ def order_node(state: RetailState) -> dict:
                 references=references, evidence=[events[-1]["id"]],
             ), events, order_state=order_state)
         order = lookup["order"]
+        if action_requested == "process_refund":
+            return propose_refund(order, active_human_texts(state, original_request), events, references,
+                                  {**order_state, "record": order})
         status, reason = "completed", "partial_shipment" if order["status"] == "partially_shipped" else "order_status_found"
         if topic == "status":
             message = order_status_message(order_id, order)
         else:
             selectors = return_inputs(order, active_human_texts(state, original_request)) if topic == "returns" and "items" in order else {}
             eligibility = call_tool(check_order_eligibility,
-                                    {**references, "topic": topic, **selectors}, events)
+                                    {**references, "topic": topic, **selectors}, events, database)
             if eligibility["status"] != "checked":
                 raise ValueError("Eligibility lookup did not complete")
             references["policy_version"] = eligibility["policy_version"]
+            if database and database.get("policy_version") == "retail-v2.0" and eligibility["eligible"] and (
+                action_requested == "cancel_order"
+                or (action_requested == "submit_return" and "item_id" in eligibility)
+            ):
+                action = PendingAction(
+                    operation_id=str(uuid4()), action=action_requested, customer_id=owner, order_id=order_id,
+                    item_id=eligibility.get("item_id"), quantity=eligibility.get("quantity"),
+                    condition=selectors.get("condition"), packaging=selectors.get("packaging"),
+                    seal=selectors.get("seal"),
+                )
+                return request_confirmation(
+                    action, events, references, {**order_state, "record": order, "eligibility": eligibility},
+                    eligibility.get("explanation") or eligibility["rule"],
+                )
             if "outcome" in eligibility:
                 status = {"eligible": "completed", "ineligible": "denied",
                           "needs_information": "needs_information", "needs_review": "needs_review"}[eligibility["outcome"]]
@@ -475,7 +603,7 @@ def order_node(state: RetailState) -> dict:
             references=references, evidence=[event["id"] for event in events],
         ), events, order_state={**order_state, "record": order})
     except Exception as exc:
-        return failure("order", exc, events)
+        return {**failure("order", exc, events), "pending_action": None}
 
 
 
@@ -523,7 +651,7 @@ def policy_node(state: RetailState) -> dict:
         request = policy_llm.invoke([
             SystemMessage(content=policy_system_prompt), *state["messages"],
         ])
-        policy = call_tool(get_policy, {"topic": request.topic}, events)
+        policy = call_tool(get_policy, {"topic": request.topic}, events, state.get("runtime_database"))
         if policy["status"] != "found":
             return finish(AgentResult(
                 agent="policy", status="denied", reason_code="policy_not_available",

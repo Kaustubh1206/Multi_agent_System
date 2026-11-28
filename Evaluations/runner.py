@@ -7,7 +7,7 @@ import urllib.request
 from uuid import uuid4
 
 from .model import build_judge, eval_model, ollama_url
-from .dataset import DATA, TASKS, SKIPPED_TASKS, golden
+from .dataset import ACTION_TASKS, DATA, SKIPPED_TASKS, TASKS, golden
 from .metrics import NAMES, PLAN_METRICS, build_metrics
 
 from deepeval import evaluate
@@ -57,10 +57,8 @@ def preflight(judge_name):
 
 
 def policy_context(task):
-    text = (DATA / "policy.md").read_text()
-    import re
-    sections = dict(re.findall(r"^## (P\d+) ([\s\S]*?)(?=^## |\Z)", text, re.M))
-    return "\n\n".join(rule + " " + sections[rule].strip()
+    sections = json.loads((DATA / "policies.json").read_text())["sections"]
+    return "\n\n".join(rule + " " + sections[rule]
                           for rule in task["policy_rules"] if rule in sections)
 
 
@@ -77,6 +75,7 @@ def run_mas(task, graph_factory=None):
     if task["context"]["customer_id"]:
         command["verified_user_id"] = task["context"]["customer_id"]
     before = (DATA / "customers.json").read_bytes()
+    policies_before = (DATA / "policies.json").read_bytes()
     children = []
     while True:
         for update in graph.stream(command, config, stream_mode="updates"):
@@ -150,8 +149,17 @@ def run_mas(task, graph_factory=None):
     checks = {field: result.get(field) == task["expected"][field] for field in ("agent", "status", "reason_code")}
     checks["final_response_present"] = bool(result.get("customer_message"))
     checks["expected_stop"] = bool(snapshot.next) == (task["expected"]["status"] == "needs_information")
-    checks["fixture_unchanged"] = before == (DATA / "customers.json").read_bytes()
+    checks["fixture_unchanged"] = (before == (DATA / "customers.json").read_bytes()
+                                   and policies_before == (DATA / "policies.json").read_bytes())
     checks["all_replies_consumed"] = len(supplied) == len(messages)
+    expected_changes = task["expected"]["database_changes"]
+    expected_customers = json.loads(before)["customers"]
+    expected_orders = {order["order_id"]: order for customer in expected_customers for order in customer["orders"]}
+    for change in expected_changes:
+        expected_orders[change["order_id"]][change["field"]] = change["to"]
+    runtime = state["runtime_database"]
+    checks["runtime_changes_match"] = runtime["customers"] == expected_customers
+    checks["transaction_count"] = len(runtime["transactions"]) == int(bool(expected_changes))
     if oid and task["expected"]["agent"] == "order":
         checks["order_retained"] = state.get("order_id") == oid
     if owner:
@@ -196,7 +204,7 @@ def main(metric=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
-    selected = [t for t in TASKS if not args.ids or t["id"] in args.ids]
+    selected = [t for t in TASKS + ACTION_TASKS if t["id"] in args.ids] if args.ids else TASKS
     if args.ids and set(args.ids) - {t["id"] for t in selected}:
         parser.error("Unknown or unsupported case ID; use --list")
     if args.limit is not None:
@@ -206,10 +214,13 @@ def main(metric=None):
     if args.list:
         for task in selected:
             print(task["id"], task["title"])
+        if not args.ids:
+            for task in ACTION_TASKS:
+                print(task["id"], "SELECT WITH --case:", task["title"])
         for task in SKIPPED_TASKS:
             print(task["id"], "SKIPPED:", task["implementation_status"])
         return
-    print(f"Evaluation protocol: answer-task-v2 | Judge: {args.model} | Tasks: {len(selected)} | Unsupported action/recovery tasks: {len(SKIPPED_TASKS)}", flush=True)
+    print(f"Evaluation protocol: answer-task-v2 | Judge: {args.model} | Tasks: {len(selected)} | Unsupported recovery tasks: {len(SKIPPED_TASKS)}", flush=True)
     try:
         preflight(args.model)
     except Exception as exc:

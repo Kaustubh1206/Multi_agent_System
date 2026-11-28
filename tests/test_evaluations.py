@@ -12,7 +12,7 @@ from unittest.mock import patch
 from deepeval.models import DeepEvalBaseLLM
 from src.graphs import build_graph
 from src.objects import IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
-from Evaluations.dataset import TASKS, SKIPPED_TASKS, dataset, expected_tools
+from Evaluations.dataset import ACTION_TASKS, TASKS, SKIPPED_TASKS, dataset, expected_tools
 from Evaluations.metrics import NAMES, build_metrics
 from Evaluations.runner import run_mas, evaluate_cases, main
 
@@ -56,7 +56,7 @@ class EvaluationTests(unittest.TestCase):
 
     def test_dataset_uses_latest_cases_and_expected_outputs(self):
         self.assertEqual(len(TASKS),25)
-        self.assertEqual(len(SKIPPED_TASKS),5)
+        self.assertEqual(len(SKIPPED_TASKS),3)
         self.assertEqual(len(dataset.goldens),25)
         self.assertEqual(dataset.goldens[0].input,'Where is ORD-2001?')
         self.assertIn('shipped',dataset.goldens[0].expected_output)
@@ -100,6 +100,17 @@ class EvaluationTests(unittest.TestCase):
                 metric.measure(case,_show_indicator=False)
                 self.assertTrue(metric.is_successful(),metric.reason)
                 self.assertIsNotNone(metric.score)
+
+    def test_confirmed_and_declined_actions_match_runtime_expectations(self):
+        self.models["supervisor"].invoke.return_value = SupervisorOutput(
+            next_agent="order", intent="order", order_topic="cancellations")
+        self.models["order"].invoke.return_value = OrderOutput(topic="cancellations")
+        for task in ACTION_TASKS:
+            with self.subTest(case=task["id"]), redirect_stdout(io.StringIO()):
+                case, checks = run_mas(task, build_graph)
+                self.assertTrue(all(checks.values()), checks)
+                self.assertEqual([tool.name for tool in case.tools_called],
+                                 [tool.name for tool in case.expected_tools])
 
     def test_native_evaluate_prints_and_returns_all_seven_results(self):
         case,_=self.sample()

@@ -97,7 +97,7 @@ Edit those files to tune these two metrics. The other five constructors remain
 in `metrics.py`, with their own direct command entrypoints. Every run still uses
 native `deepeval.evaluate` and its terminal reporting.
 
-The protocol is **`answer-task-v2`**, with MAS prompts **`retail-v8`**. Answer
+The protocol is **`answer-task-v2`**, with MAS prompts **`retail-v9`**. Answer
 Correctness grades only `customer_message`, like the reference repo's extraction
 of `structured_response.answer`. It no longer grades serialized internal result
 fields as customer statements. Reference answers describe final replies; earlier
@@ -122,9 +122,10 @@ rather than just the wording, update that scenario's structured checks as well.
 
 The default dataset contains 25 supported read-only cases: identity, duplicate
 names, missing information, status, split shipments, policy questions, category
-windows, memberships, damage review, ownership, and input corrections. Five
-mutation/fault-recovery targets are listed as skipped; the current MAS does not
-implement them. The dataset uses the latest retail-v2 fixture and its fixed clock,
+windows, memberships, damage review, ownership, and input corrections. Two
+cancellation cases are selectable separately to keep the default baseline
+comparable. Three injected-recovery scenarios remain skipped. The dataset uses
+the latest retail-v2 fixture and its fixed clock,
 not the machine date. Expected answers are evaluator-only and never given to the
 MAS as human input. Only trusted session identity is passed from task context.
 
@@ -132,6 +133,7 @@ Start with one case or a small subset:
 
 ```bash
 python Evaluations/task_completion.py --case V2-16
+python Evaluations/focus.py --case V2-21 --case V2-22
 python Evaluations/eval_all.py --limit 3
 python Evaluations/answer_correctness.py --list
 ```
@@ -178,8 +180,7 @@ coverage, model/judge failures, or a zero-case run.
 python -m unittest discover -s tests -v
 ```
 
-Tests exercise real graphs, current fixture tools, all 25 supported cases,
+Tests exercise real graphs, current fixture tools, the 25 baseline cases, both cancellation cases,
 all seven native metrics and native `evaluate` output with controlled actors and
 judge responses. They are integration tests, not live model benchmark scores.
-This cloud machine has no Ollama service and the registry is blocked, so run the
-commands locally to obtain actual model scores.
+Run the evaluation commands with local Ollama models to obtain live scores.

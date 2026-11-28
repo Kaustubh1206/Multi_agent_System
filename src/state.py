@@ -20,6 +20,7 @@ class OrderState(TypedDict, total=False):
     topic_source: str
     record: dict
     eligibility: dict
+    execution: dict
 
 
 class PolicyState(TypedDict, total=False):
@@ -27,15 +28,18 @@ class PolicyState(TypedDict, total=False):
     version: str
 
 
-class RetailState(TypedDict):
+class RetailInput(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
+    user_id: NotRequired[str | None]  # Conversational ID; not used for authorization.
+    verified_user_id: NotRequired[str | None]  # Optional trusted application session input.
+
+
+class RetailOutput(RetailInput):
     intent: NotRequired[Intent]
     plan: NotRequired[list[str]]
     customer_request: NotRequired[str]
     order_topic: NotRequired[OrderTopic | None]
     order_id: NotRequired[str | None]
-    user_id: NotRequired[str | None]  # Conversational ID; not used for authorization.
-    verified_user_id: NotRequired[str | None]  # Optional application session input.
     next_agent: NotRequired[AgentName]
     clarification_question: NotRequired[str | None]
     pending_agent: NotRequired[AgentName | None]  # Continue this node after human input.
@@ -46,3 +50,10 @@ class RetailState(TypedDict):
     supervisor_history: Annotated[list[dict], add]
     agent_history: Annotated[list[dict], add]
     tool_history: Annotated[list[dict], add]
+    execution_history: Annotated[list[dict], add]
+
+
+class RetailState(RetailOutput):
+    runtime_database: NotRequired[dict]
+    pending_action: NotRequired[dict | None]
+    execution_id: NotRequired[str]

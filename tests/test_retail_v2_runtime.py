@@ -1,4 +1,5 @@
 """V2 runtime checks: real dataset/tools/checkpoints, controlled Ollama responses."""
+from copy import deepcopy
 import json
 import unittest
 from unittest.mock import patch
@@ -8,10 +9,10 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from src.graphs import build_graph
-from src.nodes import policy_answer, return_inputs
+from src.nodes import execute_order_action, policy_answer, return_inputs
 from src.objects import IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
 from src.nodes import check_order_eligibility
-from src.tools import DATA, get_order, get_policy, identify_customer
+from src.tools import DATA, get_order, get_policy, identify_customer, owned_order
 
 
 class RetailV2RuntimeTests(unittest.TestCase):
@@ -211,4 +212,84 @@ class RetailV2RuntimeTests(unittest.TestCase):
         result = self.ask('Can I cancel ORD-2002?', verified_user_id='CUS-202')
         self.assertEqual(result['agent_result']['reason_code'], 'cancellation_eligible')
         self.assertIn('No cancellation or refund has been performed', result['messages'][-1].content)
+
+    def test_confirmed_cancellation_is_isolated_and_recorded(self):
+        before = {name: (DATA / name).read_bytes() for name in ("customers.json", "policies.json")}
+        paused = self.ask("Please cancel ORD-2002.", verified_user_id="CUS-202")
+        self.assertIn("cancel order ORD-2002", paused["__interrupt__"][0].value["question"])
+        checkpoint = self.graph.get_state(self.config).values
+        initial = checkpoint["runtime_database"]
+        self.assertNotIn("runtime_database", paused)
+        done = self.graph.invoke(Command(resume="Yes, cancel ORD-2002."), self.config)
+        self.assertEqual(done["agent_result"]["reason_code"], "order_cancelled")
+        current = self.graph.get_state(self.config).values["runtime_database"]
+        self.assertEqual(owned_order(initial, "CUS-202", "ORD-2002")["status"], "pending")
+        self.assertEqual(owned_order(current, "CUS-202", "ORD-2002")["status"], "cancelled")
+        self.assertEqual(len(current["transactions"]), 1)
+        self.assertEqual(done["execution_history"][-1]["route"], "__end__")
+        self.assertEqual(done["execution_history"][-1]["tool_events"][-1]["result"]["change"],
+                         {"field": "order.status", "before": "pending", "after": "cancelled"})
+        json.dumps(done["execution_history"])
+        replay_database = deepcopy(current)
+        replay = execute_order_action.invoke(
+            {"proposal": checkpoint["pending_action"], "reply": "yes"},
+            config={"configurable": {"retail_database": replay_database}},
+        )
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(replay_database, current)
+        self.config["configurable"]["thread_id"] += "-independent"
+        self.models["supervisor"].invoke.return_value = SupervisorOutput(next_agent="order", intent="order")
+        new_run = self.ask("Where is ORD-2002?", verified_user_id="CUS-202")
+        self.assertIn("is pending", new_run["agent_result"]["customer_message"])
+        self.assertNotEqual(new_run["execution_history"][0]["execution_id"],
+                            done["execution_history"][0]["execution_id"])
+        self.assertEqual(before, {name: (DATA / name).read_bytes() for name in before})
+
+    def test_confirmation_cannot_redirect_action_and_refusal_leaves_order_unchanged(self):
+        self.ask("Cancel ORD-2002.", verified_user_id="CUS-202")
+        unclear = self.graph.invoke(Command(resume="Yes, cancel ORD-2026."), self.config)
+        self.assertIn("cancel order ORD-2002", unclear["__interrupt__"][0].value["question"])
+        declined = self.graph.invoke(Command(resume="No, keep it."), self.config)
+        self.assertEqual(declined["agent_result"]["reason_code"], "action_declined")
+        database = self.graph.get_state(self.config).values["runtime_database"]
+        self.assertEqual(owned_order(database, "CUS-202", "ORD-2002")["status"], "pending")
+        self.assertEqual(database["transactions"], {})
+
+    def test_cancellation_rechecks_current_status_after_confirmation(self):
+        self.ask("Cancel ORD-2002.", verified_user_id="CUS-202")
+        snapshot = self.graph.get_state(self.config)
+        database = deepcopy(snapshot.values["runtime_database"])
+        owned_order(database, "CUS-202", "ORD-2002")["status"] = "processing"
+        self.graph.update_state(self.config, {"runtime_database": database}, as_node="order")
+        result = self.graph.invoke(Command(resume="yes"), self.config)
+        self.assertEqual(result["agent_result"]["reason_code"], "order_not_cancellable")
+        saved = self.graph.get_state(self.config).values["runtime_database"]
+        self.assertEqual(owned_order(saved, "CUS-202", "ORD-2002")["status"], "processing")
+        self.assertEqual(saved["transactions"], {})
+
+    def test_action_does_not_prompt_to_confirm_another_customers_order(self):
+        result = self.ask("Cancel ORD-2002.", verified_user_id="CUS-201")
+        self.assertEqual(result["agent_result"]["reason_code"], "order_unavailable")
+        self.assertNotIn("__interrupt__", result)
+
+    def test_return_submission_adds_pending_quantity_without_refund(self):
+        paused = self.ask("Please return 1 unit of ITEM-2003 from ORD-2003.", verified_user_id="CUS-203")
+        self.assertIn("1 unit(s) of ITEM-2003", paused["__interrupt__"][0].value["question"])
+        result = self.graph.invoke(Command(resume="yes"), self.config)
+        self.assertEqual(result["agent_result"]["reason_code"], "return_submitted")
+        order = result["order_state"]["record"]
+        self.assertEqual(order["items"][0]["pending_return_quantity"], 1)
+        self.assertEqual(order["items"][0]["returned_quantity"], 0)
+        self.assertEqual(order["refunds"], [])
+
+    def test_approved_refund_posts_once_in_simulation(self):
+        request = "Process approved refund REF-2025 for ORD-2025."
+        paused = self.ask(request, verified_user_id="CUS-205")
+        self.assertIn("REF-2025 of USD 24.00", paused["__interrupt__"][0].value["question"])
+        result = self.graph.invoke(Command(resume="yes"), self.config)
+        self.assertEqual(result["agent_result"]["reason_code"], "refund_processed")
+        self.assertEqual(result["order_state"]["record"]["refunds"][0]["status"], "posted")
+        repeat = self.ask(request)
+        self.assertEqual(repeat["agent_result"]["reason_code"], "refund_already_posted")
+        self.assertEqual(len(self.graph.get_state(self.config).values["runtime_database"]["transactions"]), 1)
         self.assertEqual(get_order.invoke({'customer_id':'CUS-202','order_id':'ORD-2002'})['order']['status'], 'pending')

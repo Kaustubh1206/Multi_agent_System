@@ -270,7 +270,7 @@ class RetailGraphTests(unittest.TestCase):
                 self.assertIn(phrase, result['messages'][-1].content)
 
     def test_tool_failure_is_recorded_and_stops(self):
-        with patch('src.tools.load_customers', side_effect=OSError('fixture unavailable')):
+        with patch('src.tools.owned_order', side_effect=OSError('order lookup unavailable')):
             result = self.run_request('Where is ORD-001?', verified_user_id='CUS-001')
         self.assertEqual(result['agent_result']['status'], 'failed')
         self.assertEqual(result['agent_result']['reason_code'], 'tool_error')

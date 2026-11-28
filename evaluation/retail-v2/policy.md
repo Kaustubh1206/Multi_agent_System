@@ -6,11 +6,10 @@ fictional. Email addresses use `example.com`; locations provide regional context
 not actual customer addresses. Amounts are integer USD cents. Fixture tax is a
 simplified 6% calculation, not a statement of real state tax rates.
 
-This is a new evaluation specification inspired by the older evaluation branch.
-It is not copied from it. The application now uses this dataset for read-only
-identification, order/shipment lookup, policy answers, eligibility, and review
-requirements. Confirmation/mutation and injected-recovery scenarios remain
-acceptance targets. No scenario is a claim of a passing live model run.
+The application uses this dataset for identification, order and shipment lookup,
+policy answers, eligibility, review requirements, and confirmed simulated
+actions. The runtime reads the corresponding sections from `policies.json`.
+Injected-recovery scenarios are acceptance targets.
 
 ## P1 — Agent responsibilities
 
