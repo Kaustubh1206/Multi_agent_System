@@ -10,9 +10,16 @@ from pathlib import Path
 from deepeval.dataset import EvaluationDataset, Golden
 from deepeval.test_case import ToolCall
 
+from .ground_truth import ExpectedOutcome
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "evaluation" / "retail-v2"
-SCENARIOS = json.loads((DATA / "scenarios.json").read_text())["scenarios"]
+SUITE = json.loads((DATA / "scenarios.json").read_text())
+SCENARIOS = SUITE["scenarios"]
+for scenario in SCENARIOS:
+    if scenario["fixture"] != SUITE["dataset_version"]:
+        raise ValueError(f"Unexpected fixture reference for {scenario['id']}")
+    ExpectedOutcome.model_validate(scenario["expected"])
 # These teaching-independent test tasks are editable, like the reference repo's
 # Golden list. scenario_id supplies context and structured checks from retail-v2.
 TASK_DEFINITIONS = [{'scenario_id': 'V2-01',
@@ -150,26 +157,16 @@ ACTION_TASKS = [
     {**_SCENARIOS["V2-22"], "expected_output": "The customer declined confirmation and the order was left unchanged."},
 ]
 SKIPPED_TASKS = [task for task in SCENARIOS if task["implementation_status"] == "requires_recovery"]
+legacy_ids = {task["id"] for task in TASKS + ACTION_TASKS + SKIPPED_TASKS}
+PHASE2_TASKS = [
+    {**task, "expected_output": " ".join(task["expected"]["response_requirements"])}
+    for task in SCENARIOS if task["id"] not in legacy_ids
+]
 
 
 def expected_tools(task):
     """Independent expected tool sequence; never inferred from the MAS response."""
-    sid = task["id"]
-    if task["expected"]["agent"] == "policy":
-        names = ["get_policy"]
-    elif sid in {"V2-24", "V2-25"}:
-        names = ["get_order"]
-    elif task["category"] in {"return", "policy_bypass", "cancellation"}:
-        names = ["get_order", "check_order_eligibility"]
-    else:
-        names = ["get_order"]
-    if sid == "V2-19":
-        names *= 2  # First ask which item, then evaluate the supplied item.
-    if sid == "V2-21":
-        names.append("execute_order_action")
-    if task["context"]["customer_id"] is None and task["expected"]["agent"] != "policy":
-        names = ["identify_customer"] * (3 if sid == "V2-29" else 2) + names
-    return [ToolCall(name=name) for name in names]
+    return [ToolCall(name=name) for name in task["expected"]["tools"]]
 
 
 def golden(task):

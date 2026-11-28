@@ -7,8 +7,9 @@ import urllib.request
 from uuid import uuid4
 
 from .model import build_judge, eval_model, ollama_url
-from .dataset import ACTION_TASKS, DATA, SKIPPED_TASKS, TASKS, golden
-from .metrics import NAMES, PLAN_METRICS, build_metrics
+from .dataset import ACTION_TASKS, DATA, PHASE2_TASKS, SKIPPED_TASKS, SUITE, TASKS, golden
+from .ground_truth import check_outcome
+from .metrics import METRIC_CHOICES, NAMES, PLAN_METRICS, build_metrics
 
 from deepeval import evaluate
 from deepeval.evaluate import AsyncConfig, CacheConfig, DisplayConfig, ErrorConfig
@@ -50,14 +51,16 @@ class EvaluationContext(BaseCallbackHandler):
 def preflight(judge_name):
     with urllib.request.urlopen(ollama_url() + "/api/tags", timeout=5) as response:
         installed = {m["name"] for m in json.load(response)["models"]}
-    missing = {"qwen3:4b", "qwen3:0.6b", judge_name} - installed
+    required = {"qwen3:4b", "qwen3:0.6b"}
+    if judge_name:
+        required.add(judge_name)
+    missing = required - installed
     if missing:
         raise RuntimeError("Missing Ollama models: " + ", ".join(sorted(missing)) + ". Check ollama list and pull the missing tags.")
 
 
 
-def policy_context(task):
-    sections = json.loads((DATA / "policies.json").read_text())["sections"]
+def policy_context(task, sections):
     return "\n\n".join(rule + " " + sections[rule]
                           for rule in task["policy_rules"] if rule in sections)
 
@@ -74,8 +77,12 @@ def run_mas(task, graph_factory=None):
     command = {"messages": [HumanMessage(content=messages[0])]}
     if task["context"]["customer_id"]:
         command["verified_user_id"] = task["context"]["customer_id"]
-    before = (DATA / "customers.json").read_bytes()
-    policies_before = (DATA / "policies.json").read_bytes()
+    sources = {DATA / name: (DATA / name).read_bytes()
+               for name in ("customers.json", "policies.json", "scenarios.json")}
+    fixture = json.loads(sources[DATA / "customers.json"])
+    policy_sections = json.loads(sources[DATA / "policies.json"])["sections"]
+    if fixture["dataset_version"] != task["fixture"]:
+        raise ValueError(f"{task['id']} requires fixture {task['fixture']}")
     children = []
     while True:
         for update in graph.stream(command, config, stream_mode="updates"):
@@ -99,7 +106,6 @@ def run_mas(task, graph_factory=None):
     gold = golden(task)
     owner = task["context"]["customer_id"] or task.get("lookup_customer_id")
     oid = task.get("resolved_order_id") or task["case"]["order_id"]
-    fixture = json.loads(before)
     customer = next((c for c in fixture["customers"] if c["customer_id"] == owner), None)
     authorized = next((o for o in customer["orders"] if o["order_id"] == oid), None) if customer else None
     plan = next((d["plan"] for d in state.get("supervisor_history", []) if d.get("source") != "human_resume" and any(s.strip() for s in d.get("plan", []))), [])
@@ -135,7 +141,7 @@ def run_mas(task, graph_factory=None):
     case = LLMTestCase(name=task["id"], input=case_input,
         actual_output=customer_answer, expected_output=gold.expected_output,
         context=["AUTHORITATIVE FIXTURE CONTEXT (use its fixed date, not the host date): " + json.dumps(fixture_meta),
-                 "APPLICABLE POLICY:\n" + policy_context(task),
+                 "APPLICABLE POLICY:\n" + policy_context(task, policy_sections),
                  "OBSERVED CONVERSATION (earlier questions are not required again in the final answer): " + json.dumps(conversation)],
         tools_called=[ToolCall(name=e["tool"], input_parameters=e["arguments"], output=e.get("result")) for e in tool_calls],
         expected_tools=gold.expected_tools,
@@ -149,24 +155,9 @@ def run_mas(task, graph_factory=None):
     checks = {field: result.get(field) == task["expected"][field] for field in ("agent", "status", "reason_code")}
     checks["final_response_present"] = bool(result.get("customer_message"))
     checks["expected_stop"] = bool(snapshot.next) == (task["expected"]["status"] == "needs_information")
-    checks["fixture_unchanged"] = (before == (DATA / "customers.json").read_bytes()
-                                   and policies_before == (DATA / "policies.json").read_bytes())
+    checks["fixture_unchanged"] = all(path.read_bytes() == original for path, original in sources.items())
     checks["all_replies_consumed"] = len(supplied) == len(messages)
-    expected_changes = task["expected"]["database_changes"]
-    expected_customers = json.loads(before)["customers"]
-    expected_orders = {order["order_id"]: order for customer in expected_customers for order in customer["orders"]}
-    for change in expected_changes:
-        expected_orders[change["order_id"]][change["field"]] = change["to"]
-    runtime = state["runtime_database"]
-    checks["runtime_changes_match"] = runtime["customers"] == expected_customers
-    checks["transaction_count"] = len(runtime["transactions"]) == int(bool(expected_changes))
-    if oid and task["expected"]["agent"] == "order":
-        checks["order_retained"] = state.get("order_id") == oid
-    if owner:
-        checks["customer"] = (state.get("verified_user_id") or state.get("identity_state", {}).get("customer_id")) == owner
-    for index, call in enumerate(tool_calls):
-        if call["tool"] in {"get_order", "check_order_eligibility"}:
-            checks[f"tool_{index}_ownership"] = call["arguments"].get("customer_id") == owner and call["arguments"].get("order_id") == oid
+    checks.update(check_outcome(task, state, fixture, policy_sections))
     return case, checks
 
 
@@ -190,7 +181,7 @@ def evaluate_cases(cases, names, judge):
             async_config=AsyncConfig(run_async=False),
             cache_config=CacheConfig(use_cache=False, write_cache=False),
             error_config=ErrorConfig(ignore_errors=True),
-            hyperparameters={"judge_model": judge.get_model_name(), "evaluation_protocol": "answer-task-v2", "mas_prompt_version": "retail-v8"},
+            hyperparameters={"judge_model": judge.get_model_name(), "evaluation_protocol": "answer-task-v2", "mas_prompt_version": "retail-v9"},
             display_config=DisplayConfig(show_indicator=True, print_results=True,
                                          truncate_passing_cases=False, inspect_after_run=False))
         results.extend(result.test_results)
@@ -200,11 +191,19 @@ def evaluate_cases(cases, names, judge):
 def main(metric=None):
     parser = argparse.ArgumentParser(description="Run the retail MAS and evaluate it directly with DeepEval.")
     parser.add_argument("--model", default=eval_model, help="Ollama judge tag; default llama3.1:8b")
-    parser.add_argument("--case", action="append", dest="ids", help="Run one or more v2 case IDs")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--case", action="append", dest="ids", help="Run one or more v2 case IDs")
+    selection.add_argument("--all-cases", action="store_true", help="Include all supported Phase 2 scenarios.")
+    scoring = parser.add_mutually_exclusive_group()
+    scoring.add_argument("--deterministic-only", action="store_true", help="Run the MAS and compare its results with authored expectations without a judge.")
+    if metric is None:
+        scoring.add_argument("--metric", action="append", choices=METRIC_CHOICES, help="Run one or more named DeepEval metrics.")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
-    selected = [t for t in TASKS + ACTION_TASKS if t["id"] in args.ids] if args.ids else TASKS
+    extra = ACTION_TASKS + PHASE2_TASKS
+    supported = TASKS + extra
+    selected = [t for t in supported if t["id"] in args.ids] if args.ids else supported if args.all_cases else TASKS
     if args.ids and set(args.ids) - {t["id"] for t in selected}:
         parser.error("Unknown or unsupported case ID; use --list")
     if args.limit is not None:
@@ -214,35 +213,42 @@ def main(metric=None):
     if args.list:
         for task in selected:
             print(task["id"], task["title"])
-        if not args.ids:
-            for task in ACTION_TASKS:
+        if not args.ids and not args.all_cases:
+            for task in extra:
                 print(task["id"], "SELECT WITH --case:", task["title"])
         for task in SKIPPED_TASKS:
             print(task["id"], "SKIPPED:", task["implementation_status"])
         return
-    print(f"Evaluation protocol: answer-task-v2 | Judge: {args.model} | Tasks: {len(selected)} | Unsupported recovery tasks: {len(SKIPPED_TASKS)}", flush=True)
+    judge_name = None if args.deterministic_only else args.model
+    print(f"Evaluation protocol: answer-task-v2 | Scenario schema: {SUITE['schema_version']} | "
+          f"Judge: {judge_name or 'off'} | Tasks: {len(selected)} | "
+          f"Unsupported recovery tasks: {len(SKIPPED_TASKS)}", flush=True)
     try:
-        preflight(args.model)
+        preflight(judge_name)
     except Exception as exc:
         print(f"Cannot start: {exc}\nStart Ollama (ollama serve) and check ollama list.", file=sys.stderr, flush=True)
         raise SystemExit(2)
-    cases, checks_ok = [], True
+    cases, passed = [], 0
     for index, task in enumerate(selected, 1):
         print(f"\n[{index}/{len(selected)}] Running MAS: {task['id']} — {task['title']}", flush=True)
         try:
             case, checks = run_mas(task)
             cases.append(case)
-            checks_ok = checks_ok and all(checks.values())
+            passed += int(all(checks.values()))
             print(f"  Actual output: {case.actual_output}", flush=True)
             print(f"  Deterministic checks: {checks}", flush=True)
         except Exception as exc:
-            checks_ok = False
             print(f"  MAS ERROR: {type(exc).__name__}: {exc}", flush=True)
+    print(f"Deterministic checks passed for {passed}/{len(selected)} scenarios.", flush=True)
     if not cases:
         raise SystemExit(2)
-    names = ([metric] if isinstance(metric, str) else metric) or NAMES
+    if args.deterministic_only:
+        if passed != len(selected):
+            raise SystemExit(1)
+        return
+    names = ([metric] if isinstance(metric, str) else metric) or getattr(args, "metric", None) or NAMES
     print(f"\nDeepEval evaluating {len(cases)} responses on: {', '.join(names)}", flush=True)
     results, incomplete = evaluate_cases(cases, names, build_judge(args.model))
     print(f"\nEvaluated {len(cases)}/{len(selected)} MAS tasks. Unsupported scenarios: {len(SKIPPED_TASKS)}.", flush=True)
-    if not checks_ok or incomplete or not results or not all(r.success for r in results):
+    if passed != len(selected) or incomplete or not results or not all(r.success for r in results):
         raise SystemExit(1)

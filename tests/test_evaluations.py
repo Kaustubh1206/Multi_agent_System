@@ -6,15 +6,18 @@ import unittest
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from deepeval.models import DeepEvalBaseLLM
+from langgraph.checkpoint.memory import InMemorySaver
 from src.graphs import build_graph
 from src.objects import IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
-from Evaluations.dataset import ACTION_TASKS, TASKS, SKIPPED_TASKS, dataset, expected_tools
+from Evaluations.dataset import ACTION_TASKS, DATA, PHASE2_TASKS, SKIPPED_TASKS, TASKS, dataset, expected_tools
 from Evaluations.metrics import NAMES, build_metrics
 from Evaluations.runner import run_mas, evaluate_cases, main
+from Evaluations.ground_truth import check_outcome
 
 
 class ControlledJudge(DeepEvalBaseLLM):
@@ -30,7 +33,8 @@ class ControlledJudge(DeepEvalBaseLLM):
         values = {'task':'Report order status','outcome':'Reported shipped',
                   'plan':['Identify customer','Read order','Report status'],
                   'reason':'Controlled judge response','score':10 if schema.__name__=='ReasonScore' else 1,
-                  'verdict':1,'verdicts':[{'verdict':'yes','reason':'Controlled response'}]}
+                  'verdict':1,'verdicts':[{'verdict':'yes','reason':'Controlled response'}],
+                  'statements':['The order shipped.']}
         return schema.model_validate({key:values[key] for key in schema.model_fields})
 
     async def a_generate(self, prompt, schema=None, **kwargs):
@@ -111,6 +115,45 @@ class EvaluationTests(unittest.TestCase):
                 self.assertTrue(all(checks.values()), checks)
                 self.assertEqual([tool.name for tool in case.tools_called],
                                  [tool.name for tool in case.expected_tools])
+
+    def test_phase_two_cases_match_authored_expectations(self):
+        for task in PHASE2_TASKS:
+            with self.subTest(case=task["id"]), redirect_stdout(io.StringIO()):
+                topic = task["expected"]["order_topic"]
+                self.models["supervisor"].invoke.return_value = SupervisorOutput(
+                    next_agent="order", intent="order", order_topic=topic)
+                self.models["order"].invoke.return_value = OrderOutput(topic=topic)
+                _, checks = run_mas(task, build_graph)
+                self.assertTrue(all(checks.values()), checks)
+
+    def test_deterministic_evaluation_rejects_wrong_refund_and_unrelated_write(self):
+        task = next(task for task in PHASE2_TASKS if task["id"] == "V2-32")
+        self.models["supervisor"].invoke.return_value = SupervisorOutput(
+            next_agent="order", intent="order", order_topic="returns")
+        self.models["order"].invoke.return_value = OrderOutput(topic="returns")
+        graph = build_graph(InMemorySaver())
+        with patch("Evaluations.runner.uuid4", return_value="audit-refund"), redirect_stdout(io.StringIO()):
+            run_mas(task, lambda _: graph)
+        state = copy.deepcopy(graph.get_state({"configurable": {"thread_id": "audit-refund"}}).values)
+        runtime = state["runtime_database"]
+        order = next(order for customer in runtime["customers"] for order in customer["orders"]
+                     if order["order_id"] == "ORD-2025")
+        order["refunds"][0]["amount_cents"] += 1
+        runtime["customers"][0]["orders"][0]["status"] = "cancelled"
+        ledger = next(iter(runtime["transactions"].values()))
+        ledger["request"]["customer_id"] = "CUS-201"
+        checks = check_outcome(task, state, json.loads((DATA / "customers.json").read_text()),
+                               json.loads((DATA / "policies.json").read_text())["sections"])
+        self.assertFalse(checks["refund_amount_cents"])
+        self.assertFalse(checks["runtime_changes_match"])
+        self.assertFalse(checks["transaction"])
+
+    def test_answer_relevancy_can_score_observed_reply(self):
+        case, checks = self.sample()
+        self.assertTrue(all(checks.values()), checks)
+        metric, = build_metrics(ControlledJudge(), ["Answer Relevancy"])
+        metric.measure(case, _show_indicator=False)
+        self.assertTrue(metric.is_successful(), metric.reason)
 
     def test_native_evaluate_prints_and_returns_all_seven_results(self):
         case,_=self.sample()
@@ -232,7 +275,20 @@ class EvaluationTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_unsupported_selection_is_not_a_zero_case_pass(self):
-        with patch('sys.argv',['task_completion.py','--case','V2-21']):
+        with patch('sys.argv',['task_completion.py','--case','V2-27']):
             with self.assertRaises(SystemExit) as error:
                 main('Task Completion')
         self.assertEqual(error.exception.code,2)
+
+    def test_deterministic_cli_fails_a_mismatch_without_invoking_a_judge(self):
+        with patch("sys.argv", ["eval_all.py", "--case", "V2-32", "--deterministic-only"]), \
+             patch("Evaluations.runner.preflight") as preflight, \
+             patch("Evaluations.runner.run_mas",
+                   return_value=(SimpleNamespace(actual_output="Refund posted."), {"transaction": False})), \
+             patch("Evaluations.runner.build_judge") as judge, redirect_stdout(io.StringIO()) as output:
+            with self.assertRaises(SystemExit) as error:
+                main()
+        self.assertEqual(error.exception.code, 1)
+        preflight.assert_called_once_with(None)
+        judge.assert_not_called()
+        self.assertIn("0/1 scenarios", output.getvalue())

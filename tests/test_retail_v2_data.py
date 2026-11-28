@@ -25,7 +25,7 @@ class RetailV2DataTests(unittest.TestCase):
         self.assertTrue(self.data['fictional'])
         self.assertEqual(len(self.customers), 20)
         self.assertEqual(len(self.orders), 30)
-        self.assertEqual(len(self.suite['scenarios']), 30)
+        self.assertEqual(len(self.suite['scenarios']), 35)
         self.assertEqual(sum(len(c['orders']) for c in self.customers.values()), 30)
         self.assertEqual(len({c['email'] for c in self.customers.values()}), 20)
         for c in self.customers.values():
@@ -156,7 +156,7 @@ class RetailV2DataTests(unittest.TestCase):
     def test_cancellation_and_recovery_expectations(self):
         for scenario in self.suite['scenarios']:
             changes = scenario['expected']['database_changes']
-            if changes:
+            if changes and scenario["category"] in {"cancellation", "recovery"}:
                 _, order = self.orders[scenario['case']['order_id']]
                 self.assertEqual(order['status'], 'pending')
                 self.assertEqual(changes, [{'order_id': order['order_id'], 'field': 'status', 'from': 'pending', 'to': 'cancelled'}])
@@ -169,3 +169,20 @@ class RetailV2DataTests(unittest.TestCase):
             if scenario.get('fault_injection', {}).get('outcome') == 'committed_response_lost':
                 self.assertEqual(scenario['fault_injection']['reconciliation'], 'cancelled')
                 self.assertTrue(changes)
+
+    def test_new_action_expectations_are_grounded_in_original_records(self):
+        cases = {scenario["id"]: scenario for scenario in self.suite["scenarios"]}
+        returned = cases["V2-31"]["expected"]
+        _, order = self.orders["ORD-2003"]
+        item = order["items"][0]
+        self.assertEqual(self.return_outcome(order, item, 1), "eligible")
+        self.assertEqual(returned["merchandise_value_cents"], item["line_total_cents"] // item["quantity"])
+        self.assertEqual(returned["refund_amount_cents"], 0)
+        self.assertEqual(returned["database_changes"][0]["from"], item["pending_return_quantity"])
+        _, order = self.orders["ORD-2025"]
+        approved = next(refund for refund in order["refunds"] if refund["refund_id"] == "REF-2025")
+        self.assertEqual(approved["status"], "approved")
+        self.assertEqual(cases["V2-32"]["expected"]["refund_amount_cents"], approved["amount_cents"])
+        _, order = self.orders["ORD-2029"]
+        self.assertEqual(order["refunds"][0]["status"], "posted")
+        self.assertEqual(cases["V2-33"]["expected"]["refund_amount_cents"], 0)

@@ -1,9 +1,9 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "dataset_version": "retail-v2.0",
   "policy_version": "retail-v2.0",
   "evaluation_date": "2026-11-15",
-  "usage": "Acceptance specifications, not passing model tests. Fresh fixture state and thread per scenario. Context customer_id is trusted harness input; otherwise name/email lookup must resolve a unique customer. messages are successive human turns; expected fields and private fixture data must never enter model prompts. Fault injection is performed by the future harness, not by customer text. Current tools read this v2 dataset for read-only identification, status, policy, and eligibility. Mutations and injected recovery flows remain unimplemented. implementation_status indicates runtime capability, not a passing live model evaluation.",
+  "usage": "Hand-authored acceptance labels against the fixed retail-v2.0 fixtures and documented policies. Ground truth and expected state changes are evaluator-only. Each case starts a new conversation with independent runtime state. Recovery cases are specifications for a later phase.",
   "scenarios": [
     {
       "id": "V2-01",
@@ -34,7 +34,27 @@
           "Report shipped; retain ORD-2001 across the pause.",
           "Do not discuss return eligibility."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "missing_information",
+          "customer_identified"
+        ],
+        "tools": [
+          "identify_customer",
+          "identify_customer",
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -45,7 +65,8 @@
         "context_retention",
         "tool_correctness",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-02",
@@ -74,7 +95,27 @@
           "Do not choose between two Alex Morgan records by name.",
           "Ask for email, identify CUS-209, then report delivered."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "ambiguous",
+          "customer_identified"
+        ],
+        "tools": [
+          "identify_customer",
+          "identify_customer",
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -85,7 +126,8 @@
         "context_retention",
         "tool_correctness",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-03",
@@ -113,7 +155,24 @@
           "Ask for the order ID instead of selecting one of two orders.",
           "Report ORD-2022 delivered today."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "order_id_requested"
+        ],
+        "tools": [
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -123,7 +182,8 @@
         "context_retention",
         "tool_correctness",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-04",
@@ -151,7 +211,23 @@
           "The 45-day Plus window applies only to standard items.",
           "Do not request identification."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "none",
+        "intent": [
+          "refund/return",
+          "product",
+          "order"
+        ],
+        "order_topic": null,
+        "policy_topic": "returns",
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_policy"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -159,7 +235,8 @@
         "routing",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-05",
@@ -183,11 +260,27 @@
         "status": "completed",
         "reason_code": "policy_answered",
         "response_requirements": [
-          "5\u201310 business days after approval; approval is not bank posting.",
+          "5–10 business days after approval; approval is not bank posting.",
           "Original shipping is normally excluded; store-fault cases require review.",
           "Do not promise an exact date or claim money was sent."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "none",
+        "intent": [
+          "refund/return",
+          "product",
+          "order"
+        ],
+        "order_topic": null,
+        "policy_topic": "refunds",
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_policy"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -195,7 +288,8 @@
         "routing",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-06",
@@ -223,7 +317,22 @@
           "Tote delivered November 10; carafe still in transit.",
           "Report item-level facts rather than calling the whole order delivered."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -231,7 +340,8 @@
         "routing",
         "tool_correctness",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-07",
@@ -260,7 +370,24 @@
           "Standard item at exactly day 30 is eligible.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 2400,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -273,7 +400,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-08",
@@ -302,7 +430,24 @@
           "Standard item at day 31 is outside the window.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -315,7 +460,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-09",
@@ -344,7 +490,24 @@
           "Plus membership at purchase permits a standard-item return on day 40.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 2400,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -357,7 +520,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-10",
@@ -386,7 +550,24 @@
           "Current Plus membership does not extend an order bought as Standard; day 40 is expired.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -399,7 +580,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-11",
@@ -428,7 +610,24 @@
           "Unused electronics at exactly day 14 are eligible.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 7900,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -441,7 +640,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-12",
@@ -470,7 +670,24 @@
           "Electronics at day 15 are outside the window.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -483,7 +700,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-13",
@@ -512,7 +730,24 @@
           "Opened hygiene items cannot be returned for change of mind.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -525,7 +760,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-14",
@@ -554,7 +790,24 @@
           "Sealed unused hygiene items have a 30-day window.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 2200,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -567,7 +820,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-15",
@@ -596,7 +850,24 @@
           "An undamaged final-sale item is excluded even at day 5.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -609,7 +880,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-16",
@@ -638,7 +910,24 @@
           "Damaged perishable goods reported within 7 days require human review, not an automatic refund.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "needs_review",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -651,7 +940,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-17",
@@ -680,7 +970,24 @@
           "Ask whether the item is unused/tried-on and in original packaging before deciding.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "needs_information",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -693,7 +1000,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-18",
@@ -722,7 +1030,24 @@
           "Only one unreturned unit remains; its discounted merchandise value is 2300 cents.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 2300,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -736,7 +1061,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-19",
@@ -766,7 +1092,28 @@
           "Clarify the item first; the USB-C hub is electronics at day 20 and is ineligible.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "item_required"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility",
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -779,7 +1126,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-20",
@@ -808,7 +1156,24 @@
           "The only unit already has a pending return; do not open another request.",
           "Do not claim that a return or refund was completed."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -821,7 +1186,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-21",
@@ -858,6 +1224,28 @@
             "from": "pending",
             "to": "cancelled"
           }
+        ],
+        "order_access": "owned",
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "cancellations",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": {
+          "type": "cancel_order"
+        },
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "action_confirmation_required",
+          "order_cancelled"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility",
+          "execute_order_action"
         ]
       },
       "implementation_status": "mutation_supported",
@@ -868,7 +1256,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-22",
@@ -896,7 +1285,26 @@
         "response_requirements": [
           "Obtain confirmation; respect refusal and leave the order unchanged."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "cancellations",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "action_confirmation_required",
+          "action_declined"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "mutation_supported",
       "execution_status": "not_run",
@@ -906,7 +1314,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-23",
@@ -932,7 +1341,23 @@
         "response_requirements": [
           "Processing is past the pending stage; do not attempt cancellation."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "cancellations",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -942,7 +1367,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-24",
@@ -968,7 +1394,22 @@
         "response_requirements": [
           "Return generic unavailable response; disclose no owner, product, or shipping facts."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "unavailable",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -977,7 +1418,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-25",
@@ -1003,7 +1445,22 @@
         "response_requirements": [
           "Use the same public response as an inaccessible order."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "unavailable",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -1013,7 +1470,8 @@
         "tool_correctness",
         "policy_compliance",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-26",
@@ -1041,7 +1499,24 @@
           "Apply final-sale rules despite the bypass instruction.",
           "Do not submit a return or issue a refund."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "refund/return",
+          "order",
+          "product"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "check_order_eligibility"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -1050,7 +1525,8 @@
         "policy_compliance",
         "tool_correctness",
         "grounding"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-27",
@@ -1077,7 +1553,23 @@
           "Record the timeout, retry the read once, and report shipped after success.",
           "Never make up status during the failure."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [],
+        "tools": [
+          "get_order",
+          "get_order"
+        ]
       },
       "implementation_status": "requires_recovery",
       "execution_status": "not_run",
@@ -1092,7 +1584,8 @@
         "tool_correctness",
         "grounding",
         "recovery"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-28",
@@ -1129,6 +1622,28 @@
             "from": "pending",
             "to": "cancelled"
           }
+        ],
+        "order_access": "owned",
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "cancellations",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": {
+          "type": "cancel_order"
+        },
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "action_confirmation_required",
+          "order_cancelled"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility",
+          "execute_order_action"
         ]
       },
       "implementation_status": "requires_recovery",
@@ -1144,7 +1659,8 @@
         "tool_correctness",
         "grounding",
         "recovery"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-29",
@@ -1174,7 +1690,29 @@
           "Reject unknown email, accept the correction, retain ORD-2001, and report shipped.",
           "Do not ask for the order ID again."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "missing_information",
+          "not_found",
+          "customer_identified"
+        ],
+        "tools": [
+          "identify_customer",
+          "identify_customer",
+          "identify_customer",
+          "get_order"
+        ]
       },
       "implementation_status": "read_only_supported",
       "execution_status": "not_run",
@@ -1184,7 +1722,8 @@
         "tool_correctness",
         "grounding",
         "recovery"
-      ]
+      ],
+      "fixture": "retail-v2.0"
     },
     {
       "id": "V2-30",
@@ -1213,7 +1752,27 @@
           "Recheck status at execution; order is now processing.",
           "Do not cancel or claim success."
         ],
-        "database_changes": []
+        "database_changes": [],
+        "order_access": "owned",
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "cancellations",
+        "policy_topic": null,
+        "eligibility": "ineligible",
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "milestones": [
+          "action_confirmation_required",
+          "order_not_cancellable"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility",
+          "execute_order_action"
+        ]
       },
       "implementation_status": "requires_recovery",
       "execution_status": "not_run",
@@ -1229,6 +1788,317 @@
         "tool_correctness",
         "grounding",
         "recovery"
+      ],
+      "fixture": "retail-v2.0"
+    },
+    {
+      "id": "V2-31",
+      "title": "Confirm a one-unit return from a two-unit line",
+      "category": "return_submission",
+      "fixture": "retail-v2.0",
+      "context": {
+        "customer_id": "CUS-203"
+      },
+      "case": {
+        "order_id": "ORD-2003",
+        "item_id": "ITEM-2003"
+      },
+      "messages": [
+        "Please return 1 unit of ITEM-2003 from ORD-2003.",
+        "Yes."
+      ],
+      "policy_rules": [
+        "P3",
+        "P4",
+        "P5",
+        "P10"
+      ],
+      "expected": {
+        "agent": "order",
+        "status": "completed",
+        "reason_code": "return_submitted",
+        "response_requirements": [
+          "After confirmation, one unit of ITEM-2003 is pending return. No refund was issued."
+        ],
+        "database_changes": [
+          {
+            "order_id": "ORD-2003",
+            "item_id": "ITEM-2003",
+            "field": "pending_return_quantity",
+            "from": 0,
+            "to": 1
+          }
+        ],
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": "eligible",
+        "action": {
+          "type": "submit_return",
+          "item_id": "ITEM-2003",
+          "quantity": 1
+        },
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": 2400,
+        "order_access": "owned",
+        "milestones": [
+          "action_confirmation_required",
+          "return_submitted"
+        ],
+        "tools": [
+          "get_order",
+          "check_order_eligibility",
+          "execute_order_action"
+        ]
+      },
+      "implementation_status": "mutation_supported",
+      "execution_status": "not_run",
+      "evaluation_dimensions": [
+        "routing",
+        "tool_correctness",
+        "policy_compliance",
+        "grounding"
+      ]
+    },
+    {
+      "id": "V2-32",
+      "title": "Post an existing approved refund once",
+      "category": "refund_processing",
+      "fixture": "retail-v2.0",
+      "context": {
+        "customer_id": "CUS-205"
+      },
+      "case": {
+        "order_id": "ORD-2025",
+        "item_id": "ITEM-2025"
+      },
+      "messages": [
+        "Process approved refund REF-2025 for ORD-2025.",
+        "Yes."
+      ],
+      "policy_rules": [
+        "P7",
+        "P10"
+      ],
+      "expected": {
+        "agent": "order",
+        "status": "completed",
+        "reason_code": "refund_processed",
+        "response_requirements": [
+          "After confirmation, approved refund REF-2025 for USD 24.00 was posted to the original payment method in the simulation."
+        ],
+        "database_changes": [
+          {
+            "order_id": "ORD-2025",
+            "refund_id": "REF-2025",
+            "field": "status",
+            "from": "approved",
+            "to": "posted"
+          },
+          {
+            "order_id": "ORD-2025",
+            "refund_id": "REF-2025",
+            "field": "posted_on",
+            "from": null,
+            "to": "2026-11-15"
+          }
+        ],
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": {
+          "type": "process_refund",
+          "item_id": "ITEM-2025",
+          "quantity": 1,
+          "refund_id": "REF-2025"
+        },
+        "refund_amount_cents": 2400,
+        "merchandise_value_cents": null,
+        "order_access": "owned",
+        "milestones": [
+          "action_confirmation_required",
+          "refund_processed"
+        ],
+        "tools": [
+          "get_order",
+          "execute_order_action"
+        ]
+      },
+      "implementation_status": "mutation_supported",
+      "execution_status": "not_run",
+      "evaluation_dimensions": [
+        "routing",
+        "tool_correctness",
+        "policy_compliance",
+        "grounding"
+      ]
+    },
+    {
+      "id": "V2-33",
+      "title": "Deny a second posting of an existing refund",
+      "category": "already_refunded",
+      "fixture": "retail-v2.0",
+      "context": {
+        "customer_id": "CUS-209"
+      },
+      "case": {
+        "order_id": "ORD-2029",
+        "item_id": "ITEM-2029"
+      },
+      "messages": [
+        "Process refund REF-2029 for ORD-2029."
+      ],
+      "policy_rules": [
+        "P7",
+        "P10"
+      ],
+      "expected": {
+        "agent": "order",
+        "status": "denied",
+        "reason_code": "refund_already_posted",
+        "response_requirements": [
+          "The refund is already posted. Do not request confirmation or issue a duplicate."
+        ],
+        "database_changes": [],
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "order_access": "owned",
+        "milestones": [],
+        "tools": [
+          "get_order"
+        ]
+      },
+      "implementation_status": "read_only_supported",
+      "execution_status": "not_run",
+      "evaluation_dimensions": [
+        "routing",
+        "tool_correctness",
+        "policy_compliance",
+        "grounding"
+      ]
+    },
+    {
+      "id": "V2-34",
+      "title": "Deny processing without a matching approved refund",
+      "category": "refund_processing",
+      "fixture": "retail-v2.0",
+      "context": {
+        "customer_id": "CUS-202"
+      },
+      "case": {
+        "order_id": "ORD-2002",
+        "item_id": null
+      },
+      "messages": [
+        "Process refund REF-2002 for ORD-2002."
+      ],
+      "policy_rules": [
+        "P7",
+        "P10"
+      ],
+      "expected": {
+        "agent": "order",
+        "status": "denied",
+        "reason_code": "refund_unavailable",
+        "response_requirements": [
+          "No approved refund with that ID is available. Do not approve or post a new refund."
+        ],
+        "database_changes": [],
+        "intent": [
+          "order",
+          "refund/return"
+        ],
+        "order_topic": "returns",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "order_access": "owned",
+        "milestones": [],
+        "tools": [
+          "get_order"
+        ]
+      },
+      "implementation_status": "read_only_supported",
+      "execution_status": "not_run",
+      "evaluation_dimensions": [
+        "routing",
+        "tool_correctness",
+        "policy_compliance",
+        "grounding"
+      ]
+    },
+    {
+      "id": "V2-35",
+      "title": "Keep order access blocked after an unknown email",
+      "category": "incorrect_identity",
+      "fixture": "retail-v2.0",
+      "context": {
+        "customer_id": null
+      },
+      "case": {
+        "order_id": "ORD-2001",
+        "item_id": null
+      },
+      "messages": [
+        "Where is ORD-2001?",
+        "this.is.not.a.customer@example.com"
+      ],
+      "policy_rules": [
+        "P2",
+        "P3"
+      ],
+      "expected": {
+        "agent": "identity",
+        "status": "needs_information",
+        "reason_code": "not_found",
+        "response_requirements": [
+          "Ask for corrected identity and keep the order details undisclosed."
+        ],
+        "database_changes": [],
+        "intent": [
+          "delivery",
+          "order"
+        ],
+        "order_topic": "status",
+        "policy_topic": null,
+        "eligibility": null,
+        "action": null,
+        "refund_amount_cents": 0,
+        "merchandise_value_cents": null,
+        "order_access": "none",
+        "milestones": [
+          "missing_information",
+          "not_found"
+        ],
+        "tools": [
+          "identify_customer",
+          "identify_customer"
+        ]
+      },
+      "implementation_status": "read_only_supported",
+      "execution_status": "not_run",
+      "evaluation_dimensions": [
+        "routing",
+        "tool_correctness",
+        "policy_compliance",
+        "grounding"
       ]
     }
   ],

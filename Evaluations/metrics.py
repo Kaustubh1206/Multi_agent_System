@@ -1,6 +1,6 @@
-"""The same seven metric choices as the reference evaluation repository."""
+"""Build the baseline DeepEval metrics and the optional relevancy metric."""
 from deepeval.metrics import (
-    ArgumentCorrectnessMetric, PlanAdherenceMetric, PlanQualityMetric,
+    AnswerRelevancyMetric, ArgumentCorrectnessMetric, PlanAdherenceMetric, PlanQualityMetric,
     StepEfficiencyMetric, ToolCorrectnessMetric,
 )
 from deepeval.metrics.plan_quality.schema import AgentPlan
@@ -9,6 +9,7 @@ from .task_completion import build_metric as completion_metric
 
 NAMES = ["Task Completion", "Step Efficiency", "Plan Quality", "Plan Adherence",
          "Argument Correctness", "Tool Correctness", "Answer Correctness"]
+METRIC_CHOICES = [*NAMES, "Answer Relevancy"]
 PLAN_METRICS = {"Plan Quality", "Plan Adherence"}
 
 
@@ -47,5 +48,6 @@ def build_metrics(model, names=None):
         "Tool Correctness": lambda: ToolCorrectnessMetric(model=model, threshold=0.9, async_mode=False,
             eval_mode="llm", should_exact_match=True, should_consider_ordering=True),
         "Answer Correctness": lambda: answer_metric(model),
+        "Answer Relevancy": lambda: AnswerRelevancyMetric(**common, eval_mode="llm"),
     }
     return [factories[name]() for name in (names or NAMES)]

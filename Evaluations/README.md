@@ -122,12 +122,20 @@ rather than just the wording, update that scenario's structured checks as well.
 
 The default dataset contains 25 supported read-only cases: identity, duplicate
 names, missing information, status, split shipments, policy questions, category
-windows, memberships, damage review, ownership, and input corrections. Two
-cancellation cases are selectable separately to keep the default baseline
-comparable. Three injected-recovery scenarios remain skipped. The dataset uses
-the latest retail-v2 fixture and its fixed clock,
-not the machine date. Expected answers are evaluator-only and never given to the
-MAS as human input. Only trusted session identity is passed from task context.
+windows, memberships, damage review, ownership, and input corrections. The
+full Phase 2 suite adds two cancellation cases and five cases covering return
+submission, approved refund posting, duplicate refund denial, missing approval,
+and unknown identity. All 32 use the same versioned fixture and fixed clock.
+Three injected-recovery specifications remain skipped.
+
+Each scenario declares its fixture, customer turns, expected intent and
+eligibility, permitted order access, required tool sequence and milestones,
+and exact expected writes. These are authored from the fictional policy and
+source records. For example, the return submission reserves one of two units
+with no money posted, while V2-32 posts the existing USD 24.00 approval in
+REF-2025. The expected answers, rules for scoring, and state changes are
+evaluator-only. The MAS receives the scripted customer turns and trusted session
+identity where specified.
 
 Start with one case or a small subset:
 
@@ -136,7 +144,19 @@ python Evaluations/task_completion.py --case V2-16
 python Evaluations/focus.py --case V2-21 --case V2-22
 python Evaluations/eval_all.py --limit 3
 python Evaluations/answer_correctness.py --list
+python Evaluations/eval_all.py --all-cases --deterministic-only
+python Evaluations/eval_all.py --case V2-32 --metric "Answer Relevancy"
 ```
+
+`--deterministic-only` needs the two MAS models in Ollama. It skips the judge
+and reports the authored checks independently. Phase 2 compares the entire
+runtime database against the fixture plus the allowed changes, checks the
+posted amount separately from estimated merchandise value, and verifies the
+confirmation, tool receipt, and transaction ledger. Any unexpected write or
+transaction fails the deterministic result. DeepEval measures response and
+workflow quality, including Tool Correctness, Task Completion, Argument
+Correctness, and optional Answer Relevancy. DeepEval scores cannot override
+ground-truth failures or label root causes.
 
 ## Judge model
 
@@ -180,7 +200,7 @@ coverage, model/judge failures, or a zero-case run.
 python -m unittest discover -s tests -v
 ```
 
-Tests exercise real graphs, current fixture tools, the 25 baseline cases, both cancellation cases,
+Tests exercise real graphs, current fixture tools, all 32 supported scenarios,
 all seven native metrics and native `evaluate` output with controlled actors and
 judge responses. They are integration tests, not live model benchmark scores.
 Run the evaluation commands with local Ollama models to obtain live scores.

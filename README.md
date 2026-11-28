@@ -148,7 +148,9 @@ order, item, payment, and refund records, `policies.json` for rules,
 `policy.md` as the readable policy, and `scenarios.json` for expected outcomes.
 
 `implementation_status` distinguishes `read_only_supported`, `mutation_supported`,
-and `requires_recovery`. The scenario definitions are separate from results.
+and `requires_recovery`. The 32 supported Phase 2 scenarios have authored
+ground truth for eligibility, permissions, tool milestones, and state changes.
+The scenario definitions are separate from results.
 Never feed expected outcomes, private fixture records, or injected failures into
 model prompts. Give every scenario fresh fixture state and a new thread.
 
@@ -193,6 +195,9 @@ and declined cancellation cases with `--case V2-21 --case V2-22`. Three injected
 recovery cases remain skipped. Missing plans and judge failures
 cannot become automatic passes. See [Evaluations/README.md](Evaluations/README.md)
 for individual scripts, setup and evidence limits.
+
+Run the full Phase 2 suite with `python Evaluations/eval_all.py --all-cases --deterministic-only`
+to check the MAS outputs and runtime changes without a judge.
 
 The [first 25-case review](Evaluations/1_Evaluation_analysis.md) separates missing
 or unclear answers from judge/input problems. The revised `answer-task-v2`
