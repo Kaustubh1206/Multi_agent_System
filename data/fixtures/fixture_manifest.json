@@ -1,0 +1,25 @@
+{
+  "active_fixture": "retail-v2.0",
+  "fixtures": {
+    "retail-v2.0": {
+      "reference_date": "2026-11-15",
+      "policy_version": "retail-v2.0",
+      "database": "database",
+      "files": [
+        "customers.json",
+        "products.json",
+        "orders.json",
+        "payments.json",
+        "policies.json",
+        "transactions.json"
+      ]
+    },
+    "simple-retail-v1": {
+      "database": "fixtures/simple-retail",
+      "files": [
+        "customers.json",
+        "policy.md"
+      ]
+    }
+  }
+}

@@ -1,9 +1,26 @@
 # Retail support — version 2
 
-The default runtime now reads **`evaluation/retail-v2/`**: 20 fictional customers,
-30 orders, and policy `retail-v2.0`, evaluated at the fixture date 2026-11-15.
-It does not read `evaluation/simple-retail/`. That smaller dataset and the
-`simple-retail-version-1` branch remain as the original baseline.
+The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
+30 orders. Its reference date is November 15, 2026.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `retail_mas/` | Four LangGraph agents, prompts, tools, graph, and state |
+| `dataset/` | Fixture loading, scenario schemas, independent ground truth, and validators |
+| `data/database/` | Customer, product, order, payment, policy, and historical transaction JSON |
+| `data/scenarios/` | Scenario inputs and the pilot plan |
+| `data/ground_truth/` | Authored expected outcomes joined to scenarios by ID |
+| `data/fixtures/` and `data/manifests/` | Versioned fixture metadata, the simple-retail baseline, and dataset metadata |
+| `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
+| `scripts/validate_dataset.py` | Offline fixture and pilot validation |
+| `tests/` | Tests grouped by dataset, retail MAS, and evaluation |
+| `docs/` and `results/deepeval/` | Policy, project notes, and prior evaluation reports |
+
+The fixture loader joins the six JSON collections into the nested order records
+used by the graph. The runner receives scenario inputs and keeps authored
+outcomes available to the evaluator. See the [data dictionary](docs/data_dictionary.md).
 
 ## Run locally
 
@@ -21,9 +38,10 @@ Start `ollama serve` if the local service is not already running, then run:
 uv run --frozen python run_local.py --trace /tmp/retail-run.jsonl
 ```
 
-Use a new trace filename for each run. Direct Python callers can use
-`build_graph(InMemorySaver())` with a unique thread ID per experiment. The
-LangGraph development server supplies its own checkpointing.
+Use a new trace filename for each run. Direct Python callers can import
+`build_graph` from `retail_mas.graph` and call it with `InMemorySaver()`,
+using a unique thread ID per experiment. The LangGraph development server
+supplies its own checkpointing.
 
 Example conversation after updating:
 
@@ -47,19 +65,6 @@ identify yourself, then reply `yes` to confirm the proposed action.
 | Cancel ORD-2002. | `morgan.chen@example.com` | The order is cancelled in this run. |
 | Please return 1 unit of ITEM-2003 from ORD-2003. | `jordan.patel@example.com` | One unit is pending return. |
 | Process approved refund REF-2025 for ORD-2025. | `casey.rivera@example.com` | The approved refund is posted in the simulation. |
-
-## Files
-
-| File | Responsibility |
-|---|---|
-| `src/prompts.py` | Prompts for supervisor, identity, order, and policy agents |
-| `src/models.py` | Supervisor qwen3:4b; specialists qwen3:0.6b |
-| `src/objects.py` | Structured model outputs and common agent result |
-| `src/state.py` | Shared state and specialist substates |
-| `src/nodes.py` | Agent logic, order policy checks, human interrupts, item/condition input |
-| `src/actions.py` | Structured action proposals and runtime changes |
-| `src/graphs.py` | Routing, runtime initialization, and execution records |
-| `src/tools.py` | JSON fixture loading, authorized lookups, and policy retrieval |
 
 ## Supported behavior
 
@@ -91,8 +96,8 @@ The supervisor saves the original request, a short public action plan, and its
 operation before collecting identity. The plan is observable intended actions,
 not private reasoning. Prompts contain a few invented teaching examples; gold
 evaluation scenarios and expected answers are never loaded into MAS prompts.
-Order calculations and eligibility checks live beside the order node in
-`src/nodes.py`; `src/tools.py` retrieves records and policy text.
+Order calculations and eligibility checks live in
+`retail_mas/tools/eligibility.py`; `retail_mas/tools/lookup.py` retrieves records and policy text.
 Model-proposed and executed topics are recorded separately. Names,
 emails, and clarification answers cannot silently change a status request into a
 return request. The original order/item selectors and later corrections remain
@@ -138,14 +143,14 @@ before execution for full model inputs/outputs, exceptions, run relationships,
 and usage metadata when supplied by Ollama. Credentials belong in secure
 settings. The JSONL export contains node records rather than full model spans.
 The DeepEval workflow is documented in
-[Evaluations/README.md](Evaluations/README.md).
+[the DeepEval guide](evaluation/deepeval/README.md).
 
 ## Dataset and tests
 
-The older `evaluation/retail-scenarios-v1` branch was used only as a reference;
-its files were not imported. V2 uses `customers.json` for customers and nested
-order, item, payment, and refund records, `policies.json` for rules,
-`policy.md` as the readable policy, and `scenarios.json` for expected outcomes.
+The scenario inputs live in `data/scenarios/all_tasks.jsonl`. The expected
+outcomes live in `data/ground_truth/expected_outcomes.jsonl`. The runner joins
+them using the scenario ID. The offline validator checks both sets of records,
+the fixture, and the ten pilot specifications.
 
 `implementation_status` distinguishes `read_only_supported`, `mutation_supported`,
 and `requires_recovery`. The 32 supported Phase 2 scenarios have authored
@@ -155,7 +160,8 @@ Never feed expected outcomes, private fixture records, or injected failures into
 model prompts. Give every scenario fresh fixture state and a new thread.
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v
+uv run --frozen python scripts/validate_dataset.py
+uv run --frozen python -m unittest discover -s tests -t . -v
 ```
 
 Tests cover baseline compatibility, v2 integrity, and v2 runtime behavior. Runtime
@@ -170,22 +176,19 @@ All application and evaluation dependencies now use the root environment:
 ```bash
 uv sync --frozen
 source .venv/bin/activate
-python Evaluations/task_completion.py
+python evaluation/deepeval/task_completion.py
 # Focus on Task Completion and Answer Correctness, using the same MAS responses:
-python Evaluations/focus.py
+python evaluation/deepeval/focus.py
 # Or run all seven metrics on each MAS response:
-python Evaluations/eval_all.py
+python evaluation/deepeval/eval_all.py
 ```
 
-The `Evaluations/` folder follows the reference repository: `dataset.py` contains
-25 explicit task inputs and expected answers from the latest retail-v2 scenarios,
-`model.py` configures the Ollama judge, and there is a separate Python entrypoint
-for each of seven parameters. Every script runs the MAS and shows native DeepEval
-progress and results. No saved baseline, trace collection command, separate scoring
-command, or nested evaluation environment is needed.
+The default DeepEval run uses the 25 read-only baseline cases. The runner
+reads their customer turns and authored answers from the dataset and evaluates
+the observed MAS responses. The seven metrics share the same runner.
 
 The default judge is `llama3.1:8b`. Select the supervisor-sized judge with
-`python Evaluations/eval_all.py --model qwen3:4b`. Judge quality has not been
+`python evaluation/deepeval/eval_all.py --model qwen3:4b`. Judge quality has not been
 benchmarked here; inspect reasons against human-reviewed cases. With Ollama
 running, `--case V2-16` or `--limit 3` provides a small first run.
 
@@ -193,15 +196,15 @@ The parameters are task completion, step efficiency, plan quality, plan adherenc
 argument correctness, tool correctness, and answer correctness. Select the confirmed
 and declined cancellation cases with `--case V2-21 --case V2-22`. Three injected
 recovery cases remain skipped. Missing plans and judge failures
-cannot become automatic passes. See [Evaluations/README.md](Evaluations/README.md)
+cannot become automatic passes. See [the DeepEval guide](evaluation/deepeval/README.md)
 for individual scripts, setup and evidence limits.
 
-Run the full Phase 2 suite with `python Evaluations/eval_all.py --all-cases --deterministic-only`
+Run the full Phase 2 suite with `python evaluation/deepeval/eval_all.py --all-cases --deterministic-only`
 to check the MAS outputs and runtime changes without a judge.
 
-The [first 25-case review](Evaluations/1_Evaluation_analysis.md) separates missing
+The [first 25-case review](results/deepeval/1_Evaluation_analysis.md) separates missing
 or unclear answers from judge/input problems. The revised `answer-task-v2`
 protocol scores customer-visible text and case-specific workflow requirements;
 keep its results separate from the original report. The two focused metric
-definitions live in their respective scripts; shared execution remains in
-`Evaluations/runner.py`.
+definitions live in `evaluation/metrics/`, with shared execution in
+`evaluation/deepeval/runner.py`.

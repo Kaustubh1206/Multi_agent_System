@@ -1,0 +1,291 @@
+{
+  "schema_version": 2,
+  "dataset_version": "retail-v2.0",
+  "policy_version": "retail-v2.0",
+  "fictional": true,
+  "evaluation_date": "2026-11-15",
+  "evaluation_timezone": "America/New_York",
+  "currency": "USD",
+  "customers": [
+    {
+      "customer_id": "CUS-201",
+      "name": "Avery Brooks",
+      "email": "avery.brooks@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-04-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Boston",
+        "state": "MA",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-202",
+      "name": "Morgan Chen",
+      "email": "morgan.chen@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-05-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Seattle",
+        "state": "WA",
+        "country": "US"
+      },
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "customer_id": "CUS-203",
+      "name": "Jordan Patel",
+      "email": "jordan.patel@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-06-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Austin",
+        "state": "TX",
+        "country": "US"
+      },
+      "timezone": "America/Chicago"
+    },
+    {
+      "customer_id": "CUS-204",
+      "name": "Riley Jones",
+      "email": "riley.jones@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-07-12",
+      "preferred_contact": "web_chat",
+      "shipping_region": {
+        "city": "Denver",
+        "state": "CO",
+        "country": "US"
+      },
+      "timezone": "America/Denver"
+    },
+    {
+      "customer_id": "CUS-205",
+      "name": "Casey Rivera",
+      "email": "casey.rivera@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-08-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Chicago",
+        "state": "IL",
+        "country": "US"
+      },
+      "timezone": "America/Chicago"
+    },
+    {
+      "customer_id": "CUS-206",
+      "name": "Taylor Kim",
+      "email": "taylor.kim@example.com",
+      "member_tier": "plus",
+      "member_since": "2025-09-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Portland",
+        "state": "OR",
+        "country": "US"
+      },
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "customer_id": "CUS-207",
+      "name": "Jamie Shah",
+      "email": "jamie.shah@example.com",
+      "member_tier": "plus",
+      "member_since": "2025-01-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Atlanta",
+        "state": "GA",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-208",
+      "name": "Noor Hassan",
+      "email": "noor.hassan@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-02-12",
+      "preferred_contact": "web_chat",
+      "shipping_region": {
+        "city": "San Diego",
+        "state": "CA",
+        "country": "US"
+      },
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "customer_id": "CUS-209",
+      "name": "Alex Morgan",
+      "email": "alex.morgan.east@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-03-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Philadelphia",
+        "state": "PA",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-210",
+      "name": "Alex Morgan",
+      "email": "alex.morgan.west@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-04-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Sacramento",
+        "state": "CA",
+        "country": "US"
+      },
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "customer_id": "CUS-211",
+      "name": "Elena Garcia",
+      "email": "elena.garcia@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-05-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Miami",
+        "state": "FL",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-212",
+      "name": "Daniel Okafor",
+      "email": "daniel.okafor@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-06-12",
+      "preferred_contact": "web_chat",
+      "shipping_region": {
+        "city": "Columbus",
+        "state": "OH",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-213",
+      "name": "Priya Nair",
+      "email": "priya.nair@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-07-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Raleigh",
+        "state": "NC",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-214",
+      "name": "Lucas Bennett",
+      "email": "lucas.bennett@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-08-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Phoenix",
+        "state": "AZ",
+        "country": "US"
+      },
+      "timezone": "America/Phoenix"
+    },
+    {
+      "customer_id": "CUS-215",
+      "name": "Sofia Almeida",
+      "email": "sofia.almeida@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-09-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Newark",
+        "state": "NJ",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-216",
+      "name": "Owen Clarke",
+      "email": "owen.clarke@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-01-12",
+      "preferred_contact": "web_chat",
+      "shipping_region": {
+        "city": "Minneapolis",
+        "state": "MN",
+        "country": "US"
+      },
+      "timezone": "America/Chicago"
+    },
+    {
+      "customer_id": "CUS-217",
+      "name": "Mei Tan",
+      "email": "mei.tan@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-02-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "San Jose",
+        "state": "CA",
+        "country": "US"
+      },
+      "timezone": "America/Los_Angeles"
+    },
+    {
+      "customer_id": "CUS-218",
+      "name": "Amara Diallo",
+      "email": "amara.diallo@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-03-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Baltimore",
+        "state": "MD",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-219",
+      "name": "Ethan Walsh",
+      "email": "ethan.walsh@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-04-12",
+      "preferred_contact": "email",
+      "shipping_region": {
+        "city": "Pittsburgh",
+        "state": "PA",
+        "country": "US"
+      },
+      "timezone": "America/New_York"
+    },
+    {
+      "customer_id": "CUS-220",
+      "name": "Zoe Williams",
+      "email": "zoe.williams@example.com",
+      "member_tier": "standard",
+      "member_since": "2025-05-12",
+      "preferred_contact": "web_chat",
+      "shipping_region": {
+        "city": "Madison",
+        "state": "WI",
+        "country": "US"
+      },
+      "timezone": "America/Chicago"
+    }
+  ]
+}

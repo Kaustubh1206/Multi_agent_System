@@ -1,0 +1,42 @@
+[
+  {
+    "payment_id": "PAY-2025",
+    "refund_id": "REF-2025",
+    "item_id": "ITEM-2025",
+    "quantity": 1,
+    "amount_cents": 2400,
+    "status": "approved",
+    "approved_on": "2026-11-12",
+    "payment_method": "original_payment_method"
+  },
+  {
+    "payment_id": "PAY-2029",
+    "refund_id": "REF-2029",
+    "item_id": "ITEM-2029",
+    "quantity": 1,
+    "amount_cents": 2300,
+    "status": "posted",
+    "approved_on": "2026-11-13",
+    "payment_method": "original_payment_method"
+  },
+  {
+    "payment_id": "PAY-2015",
+    "refund_id": "REF-2015",
+    "item_id": null,
+    "quantity": null,
+    "amount_cents": 3044,
+    "status": "posted",
+    "approved_on": "2026-11-14",
+    "payment_method": "original_payment_method"
+  },
+  {
+    "payment_id": "PAY-2018",
+    "refund_id": "REF-2018",
+    "item_id": "ITEM-2018",
+    "quantity": 1,
+    "amount_cents": 2400,
+    "status": "posted",
+    "approved_on": "2026-11-13",
+    "payment_method": "original_payment_method"
+  }
+]

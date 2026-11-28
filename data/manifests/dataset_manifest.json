@@ -1,0 +1,18 @@
+{
+  "schema_version": 3,
+  "dataset_version": "retail-v2.0",
+  "policy_version": "retail-v2.0",
+  "evaluation_date": "2026-11-15",
+  "usage": "Hand-authored acceptance labels against the fixed retail-v2.0 fixtures and documented policies. Ground truth and expected state changes are evaluator-only. Each case starts a new conversation with independent runtime state. Recovery cases are specifications for a later phase.",
+  "evaluation_dimensions": [
+    "routing",
+    "identification",
+    "context_retention",
+    "tool_correctness",
+    "policy_compliance",
+    "grounding",
+    "recovery"
+  ],
+  "tasks_file": "scenarios/all_tasks.jsonl",
+  "outcomes_file": "ground_truth/expected_outcomes.jsonl"
+}

@@ -1,0 +1,65 @@
+"""Shared agent outcomes and tool evidence."""
+import re
+from datetime import datetime, timezone
+from time import perf_counter
+from uuid import uuid4
+
+from langchain_core.exceptions import OutputParserException
+from langchain_core.messages import AIMessage
+from pydantic import ValidationError
+
+from ..objects import AgentResult
+
+
+def call_tool(tool, arguments, events, database=None):
+    """Native tool spans plus a compact state record linked to the agent result."""
+    event = {"id": str(uuid4()), "tool": tool.name, "arguments": arguments,
+             "started_at": datetime.now(timezone.utc).isoformat()}
+    started = perf_counter()
+    events.append(event)
+    try:
+        config = {"metadata": {"evidence_id": event["id"]}}
+        if database is not None:
+            config["configurable"] = {"retail_database": database}
+        event["result"] = tool.invoke(arguments, config=config)
+        return event["result"]
+    except Exception as exc:
+        event["error"] = type(exc).__name__
+        event["error_message"] = str(exc)
+        raise
+    finally:
+        event["duration_ms"] = round((perf_counter() - started) * 1000, 3)
+
+
+def finish(result: AgentResult, events=None, **updates):
+    events = events or []
+    data = result.model_dump()
+    return {
+        "agent_result": data,
+        "agent_history": [data],
+        "tool_history": events,
+        "messages": [AIMessage(content=result.customer_message)],
+        "clarification_question": result.question,
+        "pending_agent": result.agent if result.status == "needs_information" else None,
+        **updates,
+    }
+
+
+def failure(agent, exc, events):
+    reason = "model_error"
+    if events and "error" in events[-1]:
+        reason = "tool_error"
+    elif isinstance(exc, (ValidationError, OutputParserException)):
+        reason = "invalid_model_output"
+    return finish(AgentResult(
+        agent=agent, status="failed", reason_code=reason,
+        customer_message="I could not complete this step. Please try again later.",
+        evidence=[event["id"] for event in events], error=type(exc).__name__,
+    ), events)
+
+
+def customer_id(state):
+    return state.get("verified_user_id") or state.get("identity_state", {}).get("customer_id")
+
+
+EMAIL = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
