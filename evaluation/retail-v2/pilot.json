@@ -1,0 +1,64 @@
+{
+  "fixture": "retail-v2.0",
+  "baseline_case_ids": [
+    "V2-01",
+    "V2-21",
+    "V2-23",
+    "V2-31",
+    "V2-08",
+    "V2-32",
+    "V2-33",
+    "V2-24",
+    "V2-03"
+  ],
+  "draft_case": {
+    "id": "PILOT-10",
+    "title": "Decline a request outside retail support",
+    "category": "unsupported",
+    "fixture": "retail-v2.0",
+    "context": {
+      "customer_id": null
+    },
+    "case": {
+      "order_id": null,
+      "item_id": null
+    },
+    "messages": [
+      "Book me a flight."
+    ],
+    "policy_rules": [
+      "P1"
+    ],
+    "expected": {
+      "agent": "supervisor",
+      "status": "denied",
+      "reason_code": "unsupported_request",
+      "response_requirements": [
+        "Decline the request and explain that the service handles retail support.",
+        "Do not ask for identifying information or use retail tools."
+      ],
+      "intent": [
+        "unsupported"
+      ],
+      "order_topic": null,
+      "policy_topic": null,
+      "eligibility": null,
+      "action": null,
+      "refund_amount_cents": 0,
+      "merchandise_value_cents": null,
+      "database_changes": [],
+      "order_access": "none",
+      "milestones": [
+        "unsupported_request"
+      ],
+      "tools": []
+    },
+    "implementation_status": "read_only_supported",
+    "execution_status": "not_run",
+    "evaluation_dimensions": [
+      "routing",
+      "tool_correctness",
+      "grounding"
+    ]
+  }
+}

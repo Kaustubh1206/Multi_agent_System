@@ -10,16 +10,13 @@ from pathlib import Path
 from deepeval.dataset import EvaluationDataset, Golden
 from deepeval.test_case import ToolCall
 
-from .ground_truth import ExpectedOutcome
+from .contracts import ScenarioSuite
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "evaluation" / "retail-v2"
 SUITE = json.loads((DATA / "scenarios.json").read_text())
 SCENARIOS = SUITE["scenarios"]
-for scenario in SCENARIOS:
-    if scenario["fixture"] != SUITE["dataset_version"]:
-        raise ValueError(f"Unexpected fixture reference for {scenario['id']}")
-    ExpectedOutcome.model_validate(scenario["expected"])
+ScenarioSuite.model_validate(SUITE)
 # These teaching-independent test tasks are editable, like the reference repo's
 # Golden list. scenario_id supplies context and structured checks from retail-v2.
 TASK_DEFINITIONS = [{'scenario_id': 'V2-01',

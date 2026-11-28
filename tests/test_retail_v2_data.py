@@ -7,6 +7,9 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from Evaluations.contracts import RetailFixture
+from Evaluations.validate_pilot import reference_return_outcome, validate_fixture
+
 
 ROOT = Path(__file__).resolve().parents[1] / 'evaluation' / 'retail-v2'
 
@@ -40,42 +43,7 @@ class RetailV2DataTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r'^## (P\d+) ', self.policy, re.M)), {f'P{i}' for i in range(1, 11)})
 
     def test_order_dates_items_and_financial_totals(self):
-        all_item_ids = []
-        for _, order in self.orders.values():
-            with self.subTest(order=order['order_id']):
-                ordered = date.fromisoformat(order['ordered_on'])
-                self.assertLessEqual(ordered, self.today)
-                self.assertIn(order['status'], {'pending', 'processing', 'shipped', 'partially_shipped', 'delivered', 'cancelled'})
-                self.assertIn(order['payment_status'], {'paid', 'pending', 'refunded'})
-                self.assertIn(order['membership_at_purchase'], {'standard', 'plus'})
-                self.assertTrue(order['items'])
-                for item in order['items']:
-                    all_item_ids.append(item['item_id'])
-                    self.assertGreater(item['quantity'], 0)
-                    self.assertGreaterEqual(item['returned_quantity'], 0)
-                    self.assertGreaterEqual(item['pending_return_quantity'], 0)
-                    self.assertLessEqual(item['returned_quantity'] + item['pending_return_quantity'], item['quantity'])
-                    self.assertEqual(item['line_total_cents'], item['quantity'] * item['unit_price_cents'] - item['line_discount_cents'])
-                    self.assertGreaterEqual(item['line_total_cents'], 0)
-                    self.assertEqual(item['fulfillment_status'] == 'delivered', item['delivered_on'] is not None)
-                    if item['delivered_on']:
-                        delivered = date.fromisoformat(item['delivered_on'])
-                        self.assertLessEqual(ordered, delivered)
-                        self.assertLessEqual(delivered, self.today)
-                    if item['damage_reported_on']:
-                        self.assertLessEqual(delivered, date.fromisoformat(item['damage_reported_on']))
-                        self.assertLessEqual(date.fromisoformat(item['damage_reported_on']), self.today)
-                self.assertEqual(order['subtotal_cents'], sum(i['line_total_cents'] for i in order['items']))
-                self.assertEqual(order['total_cents'], order['subtotal_cents'] + order['shipping_cents'] + order['tax_cents'])
-                for shipment in order['shipments']:
-                    self.assertTrue(set(shipment['item_ids']) <= {i['item_id'] for i in order['items']})
-                self.assertLessEqual(sum(r['amount_cents'] for r in order['refunds']), order['total_cents'])
-                for refund in order['refunds']:
-                    self.assertLessEqual(date.fromisoformat(refund['approved_on']), self.today)
-                    if refund['item_id']:
-                        item = next(i for i in order['items'] if i['item_id'] == refund['item_id'])
-                        self.assertLessEqual(refund['quantity'], item['returned_quantity'])
-        self.assertEqual(len(set(all_item_ids)), len(all_item_ids))
+        validate_fixture(RetailFixture.model_validate(self.data))
 
     def test_scenario_references_and_declared_runtime_gaps(self):
         scenarios = self.suite['scenarios']
@@ -113,33 +81,6 @@ class RetailV2DataTests(unittest.TestCase):
                     customer = self.customers[scenario['lookup_customer_id']]
                     self.assertIn(customer['email'], scenario['messages'][-1])
 
-    def return_outcome(self, order, item, quantity):
-        """Independent policy consistency check for the declared return cases."""
-        available = item['quantity'] - item['returned_quantity'] - item['pending_return_quantity']
-        if available < quantity or item['delivered_on'] is None or order['payment_status'] != 'paid':
-            return 'ineligible'
-        age = (self.today - date.fromisoformat(item['delivered_on'])).days
-        if item['condition'] == 'damaged':
-            if not item['damage_reported_on']:
-                return 'needs_information'
-            report_age = (date.fromisoformat(item['damage_reported_on']) - date.fromisoformat(item['delivered_on'])).days
-            return 'review' if 0 <= report_age <= 7 else 'ineligible'
-        if item['final_sale'] or not item['returnable'] or item['category'] == 'perishable':
-            return 'ineligible'
-        window = {'standard': 45 if order['membership_at_purchase'] == 'plus' else 30,
-                  'electronics': 14, 'hygiene': 30}[item['category']]
-        if not 0 <= age <= window:
-            return 'ineligible'
-        if item['condition'] == 'unknown' or item['original_packaging'] is None:
-            return 'needs_information'
-        if item['condition'] not in {'unused', 'tried_on'} or not item['original_packaging']:
-            return 'ineligible'
-        if item['category'] in {'electronics', 'hygiene'} and item['condition'] != 'unused':
-            return 'ineligible'
-        if item['category'] == 'hygiene' and item['seal'] != 'sealed':
-            return 'needs_information' if item['seal'] == 'unknown' else 'ineligible'
-        return 'eligible'
-
     def test_return_expectations_match_dates_categories_and_quantities(self):
         for scenario in self.suite['scenarios']:
             if 'return_check' not in scenario:
@@ -149,7 +90,7 @@ class RetailV2DataTests(unittest.TestCase):
             check = scenario['return_check']
             with self.subTest(scenario=scenario['id']):
                 self.assertGreater(check['quantity'], 0)
-                self.assertEqual(self.return_outcome(order, item, check['quantity']), check['expected_eligibility'])
+                self.assertEqual(reference_return_outcome(order, item, check['quantity'], self.today), check['expected_eligibility'])
                 if 'expected_merchandise_refund_cents' in scenario:
                     self.assertEqual(scenario['expected_merchandise_refund_cents'], item['line_total_cents'] // item['quantity'] * check['quantity'])
 
@@ -175,7 +116,7 @@ class RetailV2DataTests(unittest.TestCase):
         returned = cases["V2-31"]["expected"]
         _, order = self.orders["ORD-2003"]
         item = order["items"][0]
-        self.assertEqual(self.return_outcome(order, item, 1), "eligible")
+        self.assertEqual(reference_return_outcome(order, item, 1, self.today), "eligible")
         self.assertEqual(returned["merchandise_value_cents"], item["line_total_cents"] // item["quantity"])
         self.assertEqual(returned["refund_amount_cents"], 0)
         self.assertEqual(returned["database_changes"][0]["from"], item["pending_return_quantity"])

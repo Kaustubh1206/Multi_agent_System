@@ -13,7 +13,7 @@ class DatabaseChange(BaseModel):
     item_id: str | None = None
     refund_id: str | None = None
     field: str
-    before: str | int | None = Field(validation_alias="from")
+    before: str | int | None = Field(alias="from")
     to: str | int
 
     @model_validator(mode="after")

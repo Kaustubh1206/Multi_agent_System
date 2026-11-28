@@ -194,6 +194,34 @@ not override failed checks. Review required is not review submitted or refund
 approved. The scripts exit unsuccessfully on failed checks, incomplete metric
 coverage, model/judge failures, or a zero-case run.
 
+## Offline pilot validation
+
+The D2 pilot plan in `evaluation/retail-v2/pilot.json` references nine cases in
+`scenarios.json` and contains the draft `PILOT-10` unsupported-request case.
+The evaluator continues to use the Phase 2 baseline. Each pilot case uses the
+existing `retail-v2.0` fixture and its November 15, 2026 reference date.
+
+Run the offline validator from the repository root.
+
+```bash
+uv run --frozen python -m Evaluations.validate_pilot
+```
+
+The validator checks the Pydantic record shapes, fixture and policy versions,
+ownership, item links, date consistency, integer-cent totals, and historical
+refund limits. It checks the ten pilot specifications against the documented
+rules, including inclusive return windows, confirmation, the amount on the
+existing refund approval, and the exact allowed runtime writes. It reads the
+source artifacts and calculates expected changes on a copy. The command
+reports specification validity without starting Ollama, running the graph,
+or scoring the MAS.
+
+`Evaluations/contracts.py` defines the envelope for the existing fixture and
+scenarios. A scenario can be serialized as one JSONL record using
+`model_dump_json(by_alias=True)`. The pilot continues to reference the
+baseline JSON for its nine existing cases, which keeps the authored outcomes
+in one place.
+
 ## Validation
 
 ```bash
