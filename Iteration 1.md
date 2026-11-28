@@ -14,7 +14,6 @@ Keep the architecture simple. Implement real retail operations and broader evalu
 - **Pydantic:** structured supervisor output.
 - **LangGraph development server and LangSmith Studio:** graph visualization and interactive inspection. LangSmith traces support monitoring model and graph behavior.
 - **DeepEval:** planned evaluation framework; evaluation has not been implemented or verified in this iteration.
-- **τ³ retail benchmark:** future evaluation target. Its exact version, policies, tools, and integration requirements still need review.
 
 ## Current project structure
 
@@ -121,7 +120,7 @@ The current `supervisor → identity → END` path does not enforce verification
 - Later source reviews confirmed consistent naming and routing for the customer input flow in commit `ae951b8`.
 - Those reviews did **not** execute the updated supervisor model or verify a complete interrupt/resume conversation.
 - The user is currently visualizing and monitoring through the LangGraph/LangSmith workflow. This document does not establish a specific successful end-to-end test result.
-- No completed DeepEval run or τ³ benchmark run has been established.
+- No completed DeepEval run was recorded in this iteration.
 
 The earlier greeting checks validate the environment at that point; they do not validate the newer MAS implementation.
 
@@ -139,14 +138,14 @@ The earlier greeting checks validate the environment at that point; they do not 
 
 **Milestone: one complete order-status conversation backed by tools and a small set of evaluation scenarios.**
 
-1. Inspect the chosen benchmark version's retail policy, tools, and user-simulator interface.
+1. Define the retail policy and lookup tools for the synthetic data.
 2. Define 10–15 representative scenarios before building a large dataset.
-3. Implement one read-only order-status workflow using benchmark tools, or a small mock store if integration is not yet available.
+3. Implement one read-only order-status workflow using the synthetic store.
 4. Verify direct dispatch, missing-ID clarification, resumed execution, lookup failures, and grounded final responses.
 5. Record routes, tool calls, and outcomes for later evaluation.
 6. Expand policy support and state-changing actions after the first workflow works reliably.
 
-Keep operational data—orders, customers, products, and policies—separate from evaluation cases containing queries and expected behavior. Use DeepEval for appropriate application-level checks and the benchmark's prescribed procedure for benchmark results.
+Keep operational data—orders, customers, products, and policies—separate from evaluation cases containing queries and expected behavior. Use DeepEval for application-level checks.
 
 ## Iteration outcome
 
