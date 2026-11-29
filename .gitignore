@@ -6,3 +6,5 @@ __pycache__/
 *.pyc
 /evaluation/deepeval/reports/
 .deepeval/
+/data/ground_truth/execution_labels/
+/data/traces/phase5/

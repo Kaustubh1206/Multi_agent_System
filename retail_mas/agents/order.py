@@ -112,7 +112,8 @@ def resolve_confirmation(state, references, events):
     # Publish the copy only after a successful tool result. Earlier checkpoints and
     # evidence retain their original values.
     database = deepcopy(state["runtime_database"])
-    result = call_tool(execute_order_action, {"proposal": action.model_dump(), "reply": reply}, events, database)
+    result = call_tool(execute_order_action, {"proposal": action.model_dump(), "reply": reply},
+                       events, database, writes_database=True)
     if result["status"] != "completed":
         return finish(AgentResult(
             agent="order", status="denied", reason_code=result["reason_code"],

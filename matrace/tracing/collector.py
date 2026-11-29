@@ -75,8 +75,9 @@ class ObservedState(dict):
 class TraceRecorder:
     """One recorder per conversation, shared across its graph resumes."""
 
-    def __init__(self, path, *, task_id=None):
+    def __init__(self, path, *, task_id=None, tool_interceptor=None):
         self.path = path
+        self._tool_interceptor = tool_interceptor
         self.execution_id = str(uuid4())
         self.trace_id = str(uuid4())
         self.task_id = task_id or f"manual-{self.execution_id}"
@@ -215,9 +216,17 @@ def observe_resume(reply):
         recorder.interrupted_invocation = None
 
 
-def observe_nested_tool(tool, arguments, config):
-    """Capture direct tool-to-tool calls without changing the evaluation tool history."""
-    with observe_operation("tool_call", tool_name=tool.name, tool_arguments=arguments) as observation:
-        result = tool.func(**arguments, config=config)
+def observe_tool(name, arguments, invoke, *, event_id=None, without_writes=None):
+    """Record the tool outcome seen by its caller, including nested calls."""
+    with observe_operation("tool_call", event_id=event_id, tool_name=name, tool_arguments=arguments) as observation:
+        node = _current_node.get()
+        intercept = node.recorder._tool_interceptor if node else None
+        result = (intercept(node.agent, name, node.id, _current_operation.get(), invoke, without_writes)
+                  if intercept else invoke())
         observation["tool_response"] = result
         return result
+
+
+def observe_nested_tool(tool, arguments, config):
+    """Capture direct tool-to-tool calls without changing the evaluation tool history."""
+    return observe_tool(tool.name, arguments, lambda: tool.func(**arguments, config=config))

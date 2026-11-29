@@ -20,6 +20,26 @@ def ordered_subsequence(expected, observed):
     return all(any(event == milestone for event in seen) for milestone in expected)
 
 
+def runtime_outcome(fixture, runtime):
+    if runtime is None:
+        return None
+    before, after = order_records(fixture), order_records(runtime)
+    orders = []
+    for order_id in sorted(before.keys() | after.keys()):
+        original, current = before.get(order_id), after.get(order_id)
+        if original != current:
+            orders.append({
+                "order_id": order_id,
+                "before": {"customer_id": original[0], "order": original[1]} if original else None,
+                "after": {"customer_id": current[0], "order": current[1]} if current else None,
+            })
+    return {
+        "order_changes": orders,
+        "transactions": runtime["transactions"],
+        "refund_amount_cents": posted_total(runtime) - posted_total(fixture),
+    }
+
+
 def transaction_matches(expected, transactions, executions, result, owner, order_id, reply):
     action = expected.action
     if not action:

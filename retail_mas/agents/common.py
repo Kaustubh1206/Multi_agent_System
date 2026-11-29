@@ -1,5 +1,6 @@
 """Shared agent outcomes and tool evidence."""
 import re
+from copy import deepcopy
 from datetime import datetime, timezone
 from time import perf_counter
 from uuid import uuid4
@@ -8,7 +9,7 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from matrace.tracing.collector import observe_operation
+from matrace.tracing.collector import observe_operation, observe_tool
 
 from ..objects import AgentResult, IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
 
@@ -23,7 +24,7 @@ def invoke_structured(model, messages):
         return response
 
 
-def call_tool(tool, arguments, events, database=None):
+def call_tool(tool, arguments, events, database=None, *, writes_database=False):
     """Native tool spans plus a compact state record linked to the agent result."""
     event = {"id": str(uuid4()), "tool": tool.name, "arguments": arguments,
              "started_at": datetime.now(timezone.utc).isoformat()}
@@ -33,10 +34,14 @@ def call_tool(tool, arguments, events, database=None):
         config = {"metadata": {"evidence_id": event["id"]}}
         if database is not None:
             config["configurable"] = {"retail_database": database}
-        with observe_operation("tool_call", event_id=event["id"], tool_name=tool.name,
-                               tool_arguments=arguments) as observation:
-            event["result"] = tool.invoke(arguments, config=config)
-            observation["tool_response"] = event["result"]
+        def without_writes():
+            scratch = {**config, "configurable": {"retail_database": deepcopy(database)}}
+            return tool.invoke(arguments, config=scratch)
+
+        event["result"] = observe_tool(
+            tool.name, arguments, lambda: tool.invoke(arguments, config=config), event_id=event["id"],
+            without_writes=without_writes if writes_database else None,
+        )
         return event["result"]
     except Exception as exc:
         event["error"] = type(exc).__name__

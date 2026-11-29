@@ -15,6 +15,7 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `data/fixtures/` and `data/manifests/` | Versioned fixture metadata, the simple-retail baseline, and dataset metadata |
 | `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
 | `matrace/` | Local trace collection and deterministic Transition Unit construction |
+| `experiments/` | Controlled fault injection and paired synthetic runs |
 | `scripts/validate_dataset.py` | Offline fixture and pilot validation |
 | `tests/` | Tests grouped by dataset, retail MAS, and evaluation |
 | `docs/` and `results/deepeval/` | Policy, project notes, and prior evaluation reports |
@@ -145,6 +146,7 @@ and usage metadata when supplied by Ollama. Credentials belong in secure
 settings. The [execution trace guide](docs/execution_traces.md) documents the
 local JSONL schema, the Phase 3 pilot command, and LangSmith setup.
 Use the [Transition Unit guide](docs/transition_units.md) to convert those traces.
+Use the [controlled fault pilot guide](docs/fault_injection.md) to collect Phase 5 runs.
 The [DeepEval guide](evaluation/deepeval/README.md) documents scoring.
 
 ## Dataset and tests

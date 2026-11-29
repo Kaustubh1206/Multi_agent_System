@@ -12,7 +12,7 @@ from .model import build_judge, eval_model, ollama_url
 from .dataset import ACTION_TASKS, PHASE2_TASKS, SKIPPED_TASKS, SUITE, TASKS, golden
 from dataset.fixture import load_fixture
 from dataset.utils.file_utils import DATABASE_DIR, DATABASE_FILES, DATA_DIR, read_json
-from evaluation.deterministic.checks import check_outcome
+from evaluation.deterministic.checks import check_outcome, runtime_outcome
 from evaluation.metrics import METRIC_CHOICES, NAMES, PLAN_METRICS, build_metrics
 from matrace.tracing.collector import TraceRecorder
 
@@ -70,7 +70,7 @@ def policy_context(task, sections):
                           for rule in task["policy_rules"] if rule in sections)
 
 
-def run_mas(task, graph_factory=None, *, trace=None):
+def run_mas(task, graph_factory=None, *, trace=None, capture_runtime=False):
     if graph_factory is None:
         from retail_mas.graph import build_graph
         graph_factory = build_graph
@@ -112,8 +112,8 @@ def run_mas(task, graph_factory=None, *, trace=None):
         command = Command(resume=supplied[-1])
     state = snapshot.values
     result = state.get("agent_result") or {}
+    termination = "awaiting_input" if snapshot.next else "failed" if result.get("status") == "failed" else "completed"
     if trace:
-        termination = "awaiting_input" if snapshot.next else "failed" if result.get("status") == "failed" else "completed"
         trace.finish(result, termination)
     gold = golden(task)
     owner = task["context"]["customer_id"] or task.get("lookup_customer_id")
@@ -135,7 +135,7 @@ def run_mas(task, graph_factory=None, *, trace=None):
         case_input += "\nActual human follow-ups: " + json.dumps(supplied[1:])
     workflow = {"name": "observed_retail_workflow", "input": case_input,
                 "output": customer_answer, "conversation": conversation,
-                "termination": "awaiting_input" if snapshot.next else "completed",
+                "termination": termination,
                 "children": children}
     # Internal IDs/evidence remain available to checks and task diagnostics, but
     # are not misrepresented as text disclosed to the customer.
@@ -170,6 +170,8 @@ def run_mas(task, graph_factory=None, *, trace=None):
     checks["fixture_unchanged"] = all(path.read_bytes() == original for path, original in sources.items())
     checks["all_replies_consumed"] = len(supplied) == len(messages)
     checks.update(check_outcome(task, state, fixture, policy_sections))
+    if capture_runtime:
+        case.metadata["runtime_outcome"] = runtime_outcome(fixture, state.get("runtime_database"))
     return case, checks
 
 
