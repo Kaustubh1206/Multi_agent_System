@@ -21,6 +21,8 @@ Each pair uses the same task, fixture, and scripted replies. The runner supplies
 
 Append `--control V2-02` to include a clean duplicate-name run that can reproduce the observed natural failure. Choose a new labels filename for each collection. You can use `scripts/build_transitions.py` on the trace directory. [Transition Unit guide](transition_units.md)
 
+Local collection also works with hosted tracing disabled. [LangSmith setup and troubleshooting](execution_traces.md#langsmith)
+
 ## Target a custom fault
 
 Pass `--fault-plan path/to/plan.json` to replace the default pairs. The plan is a JSON array. Each entry requests one fault configuration for one execution, with its own clean comparison.

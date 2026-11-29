@@ -58,3 +58,14 @@ The native graph and tool spans use the normal LangSmith integration. When
 local export is enabled, run metadata carries the same trace, task, and
 execution IDs for correlation. The JSONL collector works independently of
 LangSmith.
+
+If LangSmith reports that `LANGSMITH_AGENT_ENVIRONMENT` needs
+`LANGSMITH_AGENT_ID`, check both the shell environment and the repository
+`.env`. Standard project tracing uses `LANGSMITH_PROJECT`. Remove both
+`LANGSMITH_AGENT_*` address variables for that setup, or set both to the
+values of your deployed LangSmith agent. A failed remote span start can also
+produce repeated `No indexed run ID` messages.
+
+For a local-JSONL-only run, prefix the command with
+`LANGSMITH_TRACING=false LANGSMITH_TRACING_V2=false`. The local collector
+still writes to the trace path you supply.
