@@ -14,6 +14,7 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `data/ground_truth/` | Authored expected outcomes joined to scenarios by ID |
 | `data/fixtures/` and `data/manifests/` | Versioned fixture metadata, the simple-retail baseline, and dataset metadata |
 | `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
+| `matrace/` | Local trace collection and deterministic Transition Unit construction |
 | `scripts/validate_dataset.py` | Offline fixture and pilot validation |
 | `tests/` | Tests grouped by dataset, retail MAS, and evaluation |
 | `docs/` and `results/deepeval/` | Policy, project notes, and prior evaluation reports |
@@ -143,6 +144,7 @@ before execution for full model inputs/outputs, exceptions, run relationships,
 and usage metadata when supplied by Ollama. Credentials belong in secure
 settings. The [execution trace guide](docs/execution_traces.md) documents the
 local JSONL schema, the Phase 3 pilot command, and LangSmith setup.
+Use the [Transition Unit guide](docs/transition_units.md) to convert those traces.
 The [DeepEval guide](evaluation/deepeval/README.md) documents scoring.
 
 ## Dataset and tests
