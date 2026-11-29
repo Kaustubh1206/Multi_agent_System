@@ -11,7 +11,7 @@ EDGE_STYLES = {
 }
 
 
-def to_dot(graph):
+def to_dot(graph, *, selected=None):
     """Render invocation status and typed edges without embedding full state payloads."""
     title = json.dumps(f"{graph.graph['task_id']} · {graph.graph['execution_id']}", ensure_ascii=False)
     lines = [
@@ -29,7 +29,8 @@ def to_dot(graph):
         result = unit["feedback"]["agent_output"].get("agent_result")
         if isinstance(result, dict) and result.get("reason_code"):
             label += f"\n{result['reason_code']}"
-        lines.append(f'  {name} [label={json.dumps(label, ensure_ascii=False)}, fillcolor="{color}"]')
+        highlight = ', color="#7c3aed", penwidth=2.5' if node == selected else ""
+        lines.append(f'  {name} [label={json.dumps(label, ensure_ascii=False)}, fillcolor="{color}"{highlight}]')
 
     edge_labels = defaultdict(list)
     for source, target, edge in graph.edges(data=True):

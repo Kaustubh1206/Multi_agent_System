@@ -65,6 +65,20 @@ evidence along a path.
 
 ## Visualize an execution
 
+Open the local browser viewer with a Transition Unit or dependency graph JSONL
+file. The transition picker highlights the selected invocation in the graph and
+opens its tool evidence and state details in the Transition Units tab. The graph
+can show the full execution or the selected transition's upstream or downstream
+dependencies, filtered by edge type.
+
+```bash
+uv run --frozen streamlit run scripts/view_execution.py \
+  --server.address 127.0.0.1 -- data/transitions/phase5-pilot.jsonl
+```
+
+Omit the file argument to select a JSONL file in the browser. The viewer uses
+the observable exports and runs without an Ollama or LangSmith connection.
+
 Take an execution ID from the graph JSONL and export its Graphviz diagram.
 With Graphviz installed, render the DOT file to SVG.
 
