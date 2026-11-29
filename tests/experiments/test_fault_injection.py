@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from evaluation.deepeval.dataset import ACTION_TASKS, TASKS
 from experiments.fault_injector import FaultConfig, FaultInjector, FieldReplacement
 from experiments.run_fault_pilot import PILOT, ExecutionLabel, collect_execution, main
+from matrace.dependency import build_dependency_graph, upstream_state_provenance
 from matrace.transitions.builder import build_transitions, read_trace
 from retail_mas.objects import IdentityOutput, OrderOutput, SupervisorOutput
 
@@ -76,10 +77,24 @@ class FaultInjectionTests(unittest.TestCase):
             for hidden in (injected.fault.fault_id, "expected_outcome", "injection_applied", "causal_origin_transition"):
                 self.assertNotIn(hidden, path.read_text())
             steps = build_transitions(read_trace(path))
+            graph = build_dependency_graph(steps)
+            clean_graph = build_dependency_graph(build_transitions(read_trace(self.trace_for(baseline))))
+            self.assertEqual(set(graph) & set(clean_graph), set())
             step = next(unit for unit in steps if unit.transition_id == injected.injected_fault_transition)
             self.assertEqual(step.agent, injected.fault.target_agent)
             event = next(tool for tool in step.action.tools if tool.event_id == injected.applied_locations[0].tool_event_id)
             self.assertEqual(event.name, injected.fault.target_tool)
+            node = graph.nodes[step.transition_id]
+            self.assertIn(event.event_id, {tool["event_id"] for tool in node["action"]["tools"]})
+            if injected.task_id == "V2-01":
+                producer, *_ = upstream_state_provenance(graph, step.transition_id, "identity_state")
+                self.assertEqual(graph.nodes[producer]["agent"], "identity")
+                self.assertEqual(node["status"], "failed")
+            else:
+                self.assertEqual(node["state_delta"]["order"]["fields"], {})
+                self.assertNotIn("runtime_database", node["state_delta"]["fields"])
+                clean_order = clean_graph.nodes[list(clean_graph)[-1]]["state_delta"]["order"]
+                self.assertEqual(clean_order["fields"]["status"]["after"], "cancelled")
         timeout_call = next(event for event in read_trace(self.trace_for(timeout))
                             if event.event_id == timeout.applied_locations[0].tool_event_id)
         self.assertEqual(timeout_call.error["type"], "TimeoutError")

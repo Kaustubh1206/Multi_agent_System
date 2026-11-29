@@ -14,7 +14,7 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `data/ground_truth/` | Authored expected outcomes joined to scenarios by ID |
 | `data/fixtures/` and `data/manifests/` | Versioned fixture metadata, the simple-retail baseline, and dataset metadata |
 | `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
-| `matrace/` | Local trace collection and deterministic Transition Unit construction |
+| `matrace/` | Local traces, Transition Units, and execution dependency graphs |
 | `experiments/` | Controlled fault injection and paired synthetic runs |
 | `scripts/validate_dataset.py` | Offline fixture and pilot validation |
 | `tests/` | Tests grouped by dataset, retail MAS, and evaluation |
@@ -147,6 +147,7 @@ settings. The [execution trace guide](docs/execution_traces.md) documents the
 local JSONL schema, the Phase 3 pilot command, and LangSmith setup.
 Use the [Transition Unit guide](docs/transition_units.md) to convert those traces.
 Use the [controlled fault pilot guide](docs/fault_injection.md) to collect Phase 5 runs.
+Build per-execution dependency graphs from those runs. [Dependency graph guide](docs/dependency_graphs.md)
 The [DeepEval guide](evaluation/deepeval/README.md) documents scoring.
 
 ## Dataset and tests
