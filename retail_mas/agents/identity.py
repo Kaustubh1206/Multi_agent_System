@@ -7,7 +7,7 @@ from ..prompts import PROMPT_VERSION
 from ..prompts.identity import identity_system_prompt
 from ..state import RetailState
 from ..tools.lookup import identify_customer
-from .common import EMAIL, call_tool, failure, finish
+from .common import EMAIL, call_tool, failure, finish, invoke_structured
 
 
 identity_llm = specialist_model.with_structured_output(IdentityOutput).with_config(
@@ -27,7 +27,7 @@ def identity_node(state: RetailState) -> dict:
         if email_message and EMAIL.fullmatch(email_message.content.strip(" <>")):
             identity = {"name": None, "email": email}
         else:
-            lookup = identity_llm.invoke([
+            lookup = invoke_structured(identity_llm, [
                 SystemMessage(content=identity_system_prompt), *inputs,
             ])
             # Explicit email wins over omitted/mistyped model extraction. A model

@@ -4,6 +4,8 @@ from datetime import date
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from matrace.tracing.collector import observe_nested_tool
+
 from .lookup import get_policy, owned_order, runtime_database
 
 
@@ -107,7 +109,7 @@ def check_order_eligibility(customer_id: str, order_id: str, topic: str,
     order = owned_order(database, customer_id, order_id)
     if order is None:
         return {"status": "unavailable"}
-    policy = get_policy.func(topic, {"configurable": {"retail_database": database}})
+    policy = observe_nested_tool(get_policy, {"topic": topic}, {"configurable": {"retail_database": database}})
     if policy["status"] != "found":
         return {"status": "unsupported"}
     result = {"status": "checked", "policy_version": policy["version"], "rule": policy["answer"]}

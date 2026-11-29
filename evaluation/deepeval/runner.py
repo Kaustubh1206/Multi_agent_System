@@ -1,9 +1,11 @@
-"""Run the MAS and DeepEval directly in one process; no saved trace collection step."""
+"""Run the MAS and DeepEval directly, with optional local traces."""
 import argparse
 import json
 import sys
 import time
 import urllib.request
+from contextlib import nullcontext
+from pathlib import Path
 from uuid import uuid4
 
 from .model import build_judge, eval_model, ollama_url
@@ -12,6 +14,7 @@ from dataset.fixture import load_fixture
 from dataset.utils.file_utils import DATABASE_DIR, DATABASE_FILES, DATA_DIR, read_json
 from evaluation.deterministic.checks import check_outcome
 from evaluation.metrics import METRIC_CHOICES, NAMES, PLAN_METRICS, build_metrics
+from matrace.tracing.collector import TraceRecorder
 
 from deepeval import evaluate
 from deepeval.evaluate import AsyncConfig, CacheConfig, DisplayConfig, ErrorConfig
@@ -67,13 +70,14 @@ def policy_context(task, sections):
                           for rule in task["policy_rules"] if rule in sections)
 
 
-def run_mas(task, graph_factory=None):
+def run_mas(task, graph_factory=None, *, trace=None):
     if graph_factory is None:
         from retail_mas.graph import build_graph
         graph_factory = build_graph
     graph = graph_factory(InMemorySaver())
     evidence = EvaluationContext()
     config = {"configurable": {"thread_id": str(uuid4())}, "callbacks": [evidence], "recursion_limit": 40}
+    config["metadata"] = trace.metadata if trace else {"task_id": task["id"]}
     messages = task["messages"]
     supplied = [messages[0]]
     command = {"messages": [HumanMessage(content=messages[0])]}
@@ -90,7 +94,7 @@ def run_mas(task, graph_factory=None):
         raise ValueError(f"{task['id']} requires fixture {task['fixture']}")
     children = []
     while True:
-        for update in graph.stream(command, config, stream_mode="updates"):
+        for update in graph.stream(command, config, context=trace, stream_mode="updates"):
             for node, output in update.items():
                 if not isinstance(output, dict):
                     continue
@@ -108,6 +112,9 @@ def run_mas(task, graph_factory=None):
         command = Command(resume=supplied[-1])
     state = snapshot.values
     result = state.get("agent_result") or {}
+    if trace:
+        termination = "awaiting_input" if snapshot.next else "failed" if result.get("status") == "failed" else "completed"
+        trace.finish(result, termination)
     gold = golden(task)
     owner = task["context"]["customer_id"] or task.get("lookup_customer_id")
     oid = task.get("resolved_order_id") or task["case"]["order_id"]
@@ -205,6 +212,7 @@ def main(metric=None):
         scoring.add_argument("--metric", action="append", choices=METRIC_CHOICES, help="Run one or more named DeepEval metrics.")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--trace-dir", type=Path, help="Write one local JSONL trace per MAS execution.")
     args = parser.parse_args()
     extra = ACTION_TASKS + PHASE2_TASKS
     supported = TASKS + extra
@@ -233,11 +241,20 @@ def main(metric=None):
     except Exception as exc:
         print(f"Cannot start: {exc}\nStart Ollama (ollama serve) and check ollama list.", file=sys.stderr, flush=True)
         raise SystemExit(2)
+    if args.trace_dir:
+        args.trace_dir.mkdir(parents=True, exist_ok=True)
     cases, passed = [], 0
     for index, task in enumerate(selected, 1):
         print(f"\n[{index}/{len(selected)}] Running MAS: {task['id']} — {task['title']}", flush=True)
         try:
-            case, checks = run_mas(task)
+            recorder = (TraceRecorder(args.trace_dir / f"{task['id']}-{uuid4()}.jsonl", task_id=task["id"])
+                        if args.trace_dir else nullcontext())
+            with recorder as trace:
+                if trace:
+                    print(f"  Local trace: {trace.path}", flush=True)
+                    case, checks = run_mas(task, trace=trace)
+                else:
+                    case, checks = run_mas(task)
             cases.append(case)
             passed += int(all(checks.values()))
             print(f"  Actual output: {case.actual_output}", flush=True)

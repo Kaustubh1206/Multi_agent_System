@@ -14,7 +14,7 @@ from ..state import RetailState
 from ..tools.eligibility import check_order_eligibility
 from ..tools.lookup import get_order, owned_order
 from ..tools.order_actions import PendingAction, approved_refund, confirmation_choice, execute_order_action, requested_action
-from .common import EMAIL, call_tool, customer_id, failure, finish
+from .common import EMAIL, call_tool, customer_id, failure, finish, invoke_structured
 
 
 order_llm = specialist_model.with_structured_output(OrderOutput).with_config(
@@ -184,7 +184,7 @@ def order_node(state: RetailState) -> dict:
             topic_source = "supervisor_intent"
         context = {"original_request": original_request, "assigned_topic": assigned_topic,
                    "order_id": order_id}
-        request = order_llm.invoke([
+        request = invoke_structured(order_llm, [
             SystemMessage(content=order_system_prompt + "\nAssigned task: " + json.dumps(context)),
             HumanMessage(content=original_request),
         ])

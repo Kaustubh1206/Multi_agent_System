@@ -141,9 +141,9 @@ Model runs carry prompt version `retail-v9`. Tool run metadata links to state
 through evidence IDs. Attach LangChain callbacks or enable LangSmith tracing
 before execution for full model inputs/outputs, exceptions, run relationships,
 and usage metadata when supplied by Ollama. Credentials belong in secure
-settings. The JSONL export contains node records rather than full model spans.
-The DeepEval workflow is documented in
-[the DeepEval guide](evaluation/deepeval/README.md).
+settings. The [execution trace guide](docs/execution_traces.md) documents the
+local JSONL schema, the Phase 3 pilot command, and LangSmith setup.
+The [DeepEval guide](evaluation/deepeval/README.md) documents scoring.
 
 ## Dataset and tests
 

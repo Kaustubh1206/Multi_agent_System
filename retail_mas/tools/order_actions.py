@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, PositiveInt, model_validator
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from matrace.tracing.collector import observe_nested_tool
+
 from .eligibility import check_order_eligibility
 from .lookup import owned_order
 
@@ -155,7 +157,7 @@ def execute_order_action(proposal: dict, reply: str, config: RunnableConfig) -> 
     eligibility = {}
     if action.action != "process_refund":
         topic = "cancellations" if action.action == "cancel_order" else "returns"
-        eligibility = check_order_eligibility.func(
-            action.customer_id, action.order_id, topic, action.item_id, action.quantity,
-            action.condition, action.packaging, action.seal, config)
+        arguments = action.model_dump(include={"customer_id", "order_id", "item_id", "quantity",
+                                               "condition", "packaging", "seal"})
+        eligibility = observe_nested_tool(check_order_eligibility, {**arguments, "topic": topic}, config)
     return apply_confirmed_action(database, action, eligibility)

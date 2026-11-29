@@ -5,13 +5,15 @@ import re
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.types import interrupt
 
+from matrace.tracing.collector import observe_resume
+
 from ..models import supervisor_model
 from ..objects import AgentResult, SupervisorOutput
 from ..prompts import PROMPT_VERSION
 from ..prompts.supervisor import supervisor_system_prompt
 from ..state import RetailState
 from ..tools.order_actions import requested_action
-from .common import customer_id, failure, finish
+from .common import customer_id, failure, finish, invoke_structured
 
 
 supervisor_llm = supervisor_model.with_structured_output(SupervisorOutput).with_config(
@@ -34,6 +36,7 @@ def supervisor_node(state: RetailState) -> dict:
     new_messages = []
     if question := state.get("clarification_question"):
         reply = interrupt({"question": question})
+        observe_resume(reply)
         if not isinstance(reply, str) or not reply.strip():
             raise ValueError("Resume with a non-empty human reply string.")
         new_messages.append(HumanMessage(content=reply.strip()))
@@ -57,7 +60,7 @@ def supervisor_node(state: RetailState) -> dict:
     context = {"order_id": order_id, "user_id": state.get("user_id"),
                "identified_customer_id": customer_id(state)}
     try:
-        response = supervisor_llm.invoke([
+        response = invoke_structured(supervisor_llm, [
             SystemMessage(content=supervisor_system_prompt + "\nKnown state: " + json.dumps(context)),
             *messages,
         ])

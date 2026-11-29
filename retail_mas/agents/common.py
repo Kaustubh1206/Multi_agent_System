@@ -8,7 +8,19 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from ..objects import AgentResult
+from matrace.tracing.collector import observe_operation
+
+from ..objects import AgentResult, IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
+
+
+def invoke_structured(model, messages):
+    with observe_operation("model_call") as observation:
+        response = model.invoke(messages)
+        if isinstance(response, (SupervisorOutput, IdentityOutput, OrderOutput, PolicyOutput)):
+            observation["structured_output"] = response
+        else:
+            observation["output_type"] = type(response).__name__
+        return response
 
 
 def call_tool(tool, arguments, events, database=None):
@@ -21,7 +33,10 @@ def call_tool(tool, arguments, events, database=None):
         config = {"metadata": {"evidence_id": event["id"]}}
         if database is not None:
             config["configurable"] = {"retail_database": database}
-        event["result"] = tool.invoke(arguments, config=config)
+        with observe_operation("tool_call", event_id=event["id"], tool_name=tool.name,
+                               tool_arguments=arguments) as observation:
+            event["result"] = tool.invoke(arguments, config=config)
+            observation["tool_response"] = event["result"]
         return event["result"]
     except Exception as exc:
         event["error"] = type(exc).__name__
