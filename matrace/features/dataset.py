@@ -1,13 +1,16 @@
 """Load a versioned collection and export observable feature rows by split."""
 
+import csv
 import json
+import math
 from collections import defaultdict
+from io import StringIO
 from typing import Literal
 
 import networkx as nx
 from pydantic import BaseModel, NonNegativeInt
 
-from dataset.utils.file_utils import publish_artifacts, read_jsonl
+from dataset.utils.file_utils import publish_artifacts, read_json, read_jsonl
 from matrace.dependency.builder import build_dependency_graph, read_transition_units
 from matrace.tracing.schema import Identifier
 
@@ -15,6 +18,7 @@ from .extractor import FEATURE_COLUMNS, FEATURE_GROUPS, extract_execution_featur
 
 
 SPLITS = ("train", "validation", "test")
+ROW_METADATA = ("execution_id", "trace_id", "task_id", "transition_id")
 Split = Literal["train", "validation", "test"]
 
 
@@ -113,22 +117,71 @@ def extract_collection(collection, data_dir):
     return rows
 
 
+def csv_lines(records, columns):
+    """Flatten feature arrays into cells in the schema's column order."""
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    writer.writerow((*ROW_METADATA, *columns))
+    yield buffer.getvalue().removesuffix("\r\n")
+    for row in records:
+        buffer.seek(0)
+        buffer.truncate()
+        writer.writerow([*(row[field] for field in ROW_METADATA), *row["features"]])
+        yield buffer.getvalue().removesuffix("\r\n")
+
+
+def check_new_outputs(paths):
+    if existing := next((path for path in paths if path.exists()), None):
+        raise FileExistsError(f"Feature output already exists: {existing}")
+
+
+def csv_artifacts(output_dir, rows, columns):
+    return [(output_dir / f"{split}.csv", csv_lines(rows[split], columns)) for split in SPLITS]
+
+
+def export_existing_csv(output_dir, collection_name):
+    """Add CSV files to a Phase 7 export using its saved schema and rows."""
+    check_new_outputs(output_dir / f"{split}.csv" for split in SPLITS)
+    schema = read_json(output_dir / "schema.json")
+    if (not isinstance(schema, dict) or schema.get("schema_version") != 1 or schema.get("collection") != collection_name
+            or schema.get("columns") != list(FEATURE_COLUMNS)):
+        raise ValueError("Saved feature schema does not match this collection and feature version")
+    columns = schema["columns"]
+    rows = {}
+    for split in SPLITS:
+        path = output_dir / f"{split}.jsonl"
+        rows[split] = list(read_jsonl(path))
+        if len(rows[split]) != schema["splits"][split]["rows"]:
+            raise ValueError(f"Row count disagrees with schema for {path}")
+        for number, row in enumerate(rows[split], start=1):
+            if not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not row[key] for key in ROW_METADATA):
+                raise ValueError(f"{path}:{number}: missing or invalid row identifiers")
+            vector = row.get("features")
+            if not isinstance(vector, list) or len(vector) != len(columns) or any(
+                type(value) is not int and (type(value) is not float or not math.isfinite(value)) for value in vector
+            ):
+                raise ValueError(f"{path}:{number}: expected {len(columns)} finite numeric features")
+    publish_artifacts(csv_artifacts(output_dir, rows, columns))
+    return schema
+
+
 def export_collection(collection, data_dir, output_dir):
     output = {split: output_dir / f"{split}.jsonl" for split in SPLITS}
     output["schema"] = output_dir / "schema.json"
-    if existing := next((path for path in output.values() if path.exists()), None):
-        raise FileExistsError(f"Feature output already exists: {existing}")
+    check_new_outputs([*output.values(), *(output_dir / f"{split}.csv" for split in SPLITS)])
     rows = extract_collection(collection, data_dir)
     counts = {split: {"rows": len(records), "executions": len({row["execution_id"] for row in records})}
               for split, records in rows.items()}
     schema = {
         "schema_version": 1, "collection": collection.collection, "dataset_version": collection.dataset_version,
         "mode": "post_execution", "columns": FEATURE_COLUMNS, "groups": FEATURE_GROUPS,
+        "metadata_columns": ROW_METADATA,
         "splits": counts, "executions_without_units": sum(item.transition_count == 0 for item in collection.executions),
     }
     output_dir.mkdir(parents=True, exist_ok=True)
     publish_artifacts([
         *((output[split], [json.dumps(row, allow_nan=False) for row in records]) for split, records in rows.items()),
+        *csv_artifacts(output_dir, rows, FEATURE_COLUMNS),
         (output["schema"], [json.dumps(schema, indent=2)]),
     ])
     return schema

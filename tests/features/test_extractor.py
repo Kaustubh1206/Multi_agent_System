@@ -1,5 +1,6 @@
 """Verify observable consistency signals, split integrity, and numeric export."""
 
+import csv
 import json
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ from tempfile import TemporaryDirectory
 from dataset.utils.file_utils import ROOT
 from matrace.dependency.builder import build_dependency_graph, read_transition_units
 from matrace.features import FEATURE_COLUMNS, FEATURE_GROUPS, extract_execution_features
-from matrace.features.dataset import Collection, export_collection
+from matrace.features.dataset import ROW_METADATA, SPLITS, Collection, export_collection
 from matrace.features.extractor import local_features
 from matrace.transitions.schema import TransitionUnit
 
@@ -131,6 +132,7 @@ class FeatureExtractionTests(unittest.TestCase):
             output = root / "features" / "pilot"
             schema = json.loads((output / "schema.json").read_text())
             self.assertEqual(schema["columns"], list(FEATURE_COLUMNS))
+            self.assertEqual(schema["metadata_columns"], list(ROW_METADATA))
             self.assertEqual(schema["groups"]["graph"], list(FEATURE_GROUPS["graph"]))
             self.assertEqual(schema["mode"], "post_execution")
             self.assertEqual(schema["executions_without_units"], 1)
@@ -138,14 +140,46 @@ class FeatureExtractionTests(unittest.TestCase):
                 rows = [json.loads(line) for line in (output / f"{split}.jsonl").read_text().splitlines()]
                 self.assertEqual(len(rows), count)
                 self.assertEqual(schema["splits"][split]["rows"], count)
-                for row in rows:
+                with (output / f"{split}.csv").open(newline="") as source:
+                    reader = csv.DictReader(source)
+                    self.assertEqual(reader.fieldnames, [*ROW_METADATA, *FEATURE_COLUMNS])
+                    flat_rows = list(reader)
+                self.assertEqual(len(flat_rows), count)
+                for row, flat in zip(rows, flat_rows, strict=True):
                     self.assertEqual(set(row), {"task_id", "execution_id", "trace_id", "transition_id", "features"})
                     self.assertEqual(row["task_id"], task_id)
                     self.assertEqual(len(row["features"]), len(FEATURE_COLUMNS))
                     self.assertTrue(all(type(value) in (int, float) for value in row["features"]))
+                    self.assertEqual([flat[field] for field in ROW_METADATA], [row[field] for field in ROW_METADATA])
+                    self.assertEqual([json.loads(flat[column]) for column in FEATURE_COLUMNS], row["features"])
             original = (output / "train.jsonl").read_bytes()
             repeated = subprocess.run(command, cwd=root, capture_output=True, text=True)
             self.assertNotEqual(repeated.returncode, 0)
+            self.assertEqual((output / "train.jsonl").read_bytes(), original)
+
+            original_csv = {split: (output / f"{split}.csv").read_bytes() for split in SPLITS}
+            for split in SPLITS:
+                (output / f"{split}.csv").unlink()
+            (root / "manifests/collections/pilot.json").unlink()
+            del schema["metadata_columns"]
+            (output / "schema.json").write_text(json.dumps(schema))
+
+            validation = output / "validation.jsonl"
+            original_validation = validation.read_text()
+            lines = original_validation.splitlines()
+            malformed = json.loads(lines[0])
+            malformed["features"][0] = "not numeric"
+            lines[0] = json.dumps(malformed)
+            validation.write_text("\n".join(lines) + "\n")
+            result = subprocess.run([*command, "--from-jsonl"], cwd=root, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("finite numeric features", result.stderr)
+            self.assertFalse(list(output.glob("*.csv")))
+
+            validation.write_text(original_validation)
+            subprocess.run([*command, "--from-jsonl"], cwd=root, check=True, capture_output=True, text=True)
+            for split, expected in original_csv.items():
+                self.assertEqual((output / f"{split}.csv").read_bytes(), expected)
             self.assertEqual((output / "train.jsonl").read_bytes(), original)
 
     def test_rejects_cross_split_and_unobserved_graph_inputs(self):

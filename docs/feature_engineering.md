@@ -1,6 +1,6 @@
 # Phase 7 feature engineering
 
-Export one numerical vector per Transition Unit from a completed collection.
+Export one row of numerical features per Transition Unit from a completed collection.
 The extractor checks that each stored graph matches the observed Transition
 Units and keeps the scenario splits from the collection manifest.
 
@@ -8,11 +8,22 @@ Units and keeps the scenario splits from the collection manifest.
 uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001
 ```
 
-The command writes to `data/features/retail-v2-batch-001/`. Use
-`--output-dir PATH` for another destination. Each split has its own JSONL file
-and uses the column order in `schema.json`. A split can be empty for a small
-collection. An execution with no Transition Units has no feature rows and is
+Open `train.csv`, `validation.csv`, and `test.csv` under
+`data/features/retail-v2-batch-001/` in Excel or another spreadsheet app. Each
+CSV has four identifier columns followed by the 51 named numeric features.
+The export also includes the JSONL vectors and `schema.json`. A split with
+zero rows still has a CSV header. An execution with no Transition Units is
 counted in the schema summary.
+
+If you already extracted the JSONL vectors, add the CSV files from the saved
+vectors and schema.
+
+```bash
+uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001 --from-jsonl
+```
+
+Use `--output-dir PATH` to specify a custom feature directory. Choose the same
+directory as the existing export when adding CSVs.
 
 ## Feature schema
 
@@ -44,13 +55,14 @@ descendant counts use the completed graph. Use the named feature groups in
 
 ## Load a numerical matrix
 
-Identifiers sit outside the `features` array so it can be loaded directly.
+Use the named feature columns in `schema.json` to select the numeric matrix.
 The extractor reads observable Transition Units and graph files. Task outcome,
 injection status, expected outcomes, and authored scenario categories stay
 outside the model input. The categorical vocabulary and feature definitions are
 fixed, and Phase 7 has no fitted preprocessing step.
 
 ```python
+import csv
 import json
 from pathlib import Path
 
@@ -58,9 +70,10 @@ import numpy as np
 
 directory = Path("data/features/retail-v2-batch-001")
 schema = json.loads((directory / "schema.json").read_text())
-with (directory / "train.jsonl").open(encoding="utf-8") as source:
-    rows = [json.loads(line) for line in source]
-matrix = np.asarray([row["features"] for row in rows], dtype=float).reshape(len(rows), len(schema["columns"]))
+columns = schema["columns"]
+with (directory / "train.csv").open(encoding="utf-8", newline="") as source:
+    rows = [[float(row[column]) for column in columns] for row in csv.DictReader(source)]
+matrix = np.asarray(rows, dtype=float).reshape(len(rows), len(columns))
 ```
 
 Join labels separately by execution ID when selecting clean successful
