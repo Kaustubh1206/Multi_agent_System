@@ -18,6 +18,7 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `experiments/` | Controlled faults, paired runs, and versioned execution collections |
 | `configs/` | Default experimental fault plan |
 | `scripts/` | Dataset validation, trace conversion, graph export, and viewing |
+| `notebooks/` | Exploratory analysis of the numeric feature dataset |
 | `tests/` | Tests grouped by component |
 | `docs/` | Business rules and operating guides, with research notes under `docs/notes/` |
 | `results/` | DeepEval reports and diagnostic logs |

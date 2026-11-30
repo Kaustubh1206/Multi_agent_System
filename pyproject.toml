@@ -28,3 +28,9 @@ dependencies = [
 dev = [
     "ansi2html>=1.9.5",
 ]
+eda = [
+    "jupyterlab>=4.5,<5",
+    "matplotlib>=3.10,<4",
+    "pandas>=2.3,<4",
+    "seaborn>=0.13,<1",
+]

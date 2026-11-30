@@ -79,3 +79,16 @@ matrix = np.asarray(rows, dtype=float).reshape(len(rows), len(columns))
 Join labels separately by execution ID when selecting clean successful
 training runs or evaluating the detector. Fit any learned preprocessing on
 the selected training rows before applying it to validation and test.
+
+## Explore the features
+
+After exporting the CSVs, open the notebook with the optional `eda` dependencies.
+
+```bash
+uv run --frozen --group eda jupyter lab notebooks/01_feature_eda.ipynb
+```
+
+The notebook audits all three splits and profiles their feature distributions.
+Relationship plots use the training split by default. Its Z-score and IQR
+thresholds use verified clean training executions from the evaluator labels.
+Excess kurtosis summarizes tail shape. [EDA notebook](../notebooks/01_feature_eda.ipynb)
