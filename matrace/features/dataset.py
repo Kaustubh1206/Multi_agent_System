@@ -3,8 +3,9 @@
 import csv
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from io import StringIO
+from itertools import chain
 from typing import Literal
 
 import networkx as nx
@@ -47,18 +48,24 @@ def observable_path(data_dir, filename, directory):
     return path
 
 
+def manifest_executions(collection):
+    """Check that each execution uses its assigned scenario split."""
+    executions = {}
+    for execution in collection.executions:
+        execution_id = execution.execution_id
+        if execution_id in executions:
+            raise ValueError(f"Duplicate execution in collection manifest: {execution_id}")
+        if collection.task_splits.get(execution.task_id) != execution.split:
+            raise ValueError(f"Scenario and execution splits disagree for {execution_id}")
+        executions[execution_id] = execution
+    return executions
+
+
 def collection_artifacts(collection, data_dir):
     """Index the manifest's observable inputs and check the task-level split."""
     data_dir = data_dir.resolve()
-    execution_ids = set()
     paths = {}
-    for execution in collection.executions:
-        execution_id = execution.execution_id
-        if execution_id in execution_ids:
-            raise ValueError(f"Duplicate execution in collection manifest: {execution_id}")
-        execution_ids.add(execution_id)
-        if collection.task_splits.get(execution.task_id) != execution.split:
-            raise ValueError(f"Scenario and execution splits disagree for {execution_id}")
+    for execution_id, execution in manifest_executions(collection).items():
         if execution.transition_count == 0 and execution.transitions_file is None and execution.graph_file is None:
             continue
         if not execution.transition_count or execution.transitions_file is None or execution.graph_file is None:
@@ -139,14 +146,25 @@ def csv_artifacts(output_dir, rows, columns):
     return [(output_dir / f"{split}.csv", csv_lines(rows[split], columns)) for split in SPLITS]
 
 
-def export_existing_csv(output_dir, collection_name):
-    """Add CSV files to a Phase 7 export using its saved schema and rows."""
-    check_new_outputs(output_dir / f"{split}.csv" for split in SPLITS)
-    schema = read_json(output_dir / "schema.json")
+def load_feature_schema(directory, collection_name):
+    schema = read_json(directory / "schema.json")
     if (not isinstance(schema, dict) or schema.get("schema_version") != 1 or schema.get("collection") != collection_name
             or schema.get("columns") != list(FEATURE_COLUMNS)):
         raise ValueError("Saved feature schema does not match this collection and feature version")
-    columns = schema["columns"]
+    return schema
+
+
+def validate_feature_row(row, location):
+    if not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not row[key] for key in ROW_METADATA):
+        raise ValueError(f"{location}: missing or invalid row identifiers")
+    vector = row.get("features")
+    if not isinstance(vector, list) or len(vector) != len(FEATURE_COLUMNS) or any(
+        type(value) is not int and (type(value) is not float or not math.isfinite(value)) for value in vector
+    ):
+        raise ValueError(f"{location}: expected {len(FEATURE_COLUMNS)} finite numeric features")
+
+
+def load_split_vectors(output_dir, schema):
     rows = {}
     for split in SPLITS:
         path = output_dir / f"{split}.jsonl"
@@ -154,15 +172,28 @@ def export_existing_csv(output_dir, collection_name):
         if len(rows[split]) != schema["splits"][split]["rows"]:
             raise ValueError(f"Row count disagrees with schema for {path}")
         for number, row in enumerate(rows[split], start=1):
-            if not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not row[key] for key in ROW_METADATA):
-                raise ValueError(f"{path}:{number}: missing or invalid row identifiers")
-            vector = row.get("features")
-            if not isinstance(vector, list) or len(vector) != len(columns) or any(
-                type(value) is not int and (type(value) is not float or not math.isfinite(value)) for value in vector
-            ):
-                raise ValueError(f"{path}:{number}: expected {len(columns)} finite numeric features")
-    publish_artifacts(csv_artifacts(output_dir, rows, columns))
+            validate_feature_row(row, f"{path}:{number}")
+    return rows
+
+
+def export_existing_csv(output_dir, collection_name):
+    """Add CSV files to a Phase 7 export using its saved schema and rows."""
+    check_new_outputs(output_dir / f"{split}.csv" for split in SPLITS)
+    schema = load_feature_schema(output_dir, collection_name)
+    rows = load_split_vectors(output_dir, schema)
+    publish_artifacts(csv_artifacts(output_dir, rows, FEATURE_COLUMNS))
     return schema
+
+
+def feature_schema(collection, rows):
+    counts = {split: {"rows": len(records), "executions": len({row["execution_id"] for row in records})}
+              for split, records in rows.items()}
+    return {
+        "schema_version": 1, "collection": collection.collection, "dataset_version": collection.dataset_version,
+        "mode": "post_execution", "columns": FEATURE_COLUMNS, "groups": FEATURE_GROUPS,
+        "metadata_columns": ROW_METADATA,
+        "splits": counts, "executions_without_units": sum(item.transition_count == 0 for item in collection.executions),
+    }
 
 
 def export_collection(collection, data_dir, output_dir):
@@ -170,18 +201,89 @@ def export_collection(collection, data_dir, output_dir):
     output["schema"] = output_dir / "schema.json"
     check_new_outputs([*output.values(), *(output_dir / f"{split}.csv" for split in SPLITS)])
     rows = extract_collection(collection, data_dir)
-    counts = {split: {"rows": len(records), "executions": len({row["execution_id"] for row in records})}
-              for split, records in rows.items()}
-    schema = {
-        "schema_version": 1, "collection": collection.collection, "dataset_version": collection.dataset_version,
-        "mode": "post_execution", "columns": FEATURE_COLUMNS, "groups": FEATURE_GROUPS,
-        "metadata_columns": ROW_METADATA,
-        "splits": counts, "executions_without_units": sum(item.transition_count == 0 for item in collection.executions),
-    }
+    schema = feature_schema(collection, rows)
     output_dir.mkdir(parents=True, exist_ok=True)
     publish_artifacts([
         *((output[split], [json.dumps(row, allow_nan=False) for row in records]) for split, records in rows.items()),
         *csv_artifacts(output_dir, rows, FEATURE_COLUMNS),
         (output["schema"], [json.dumps(schema, indent=2)]),
     ])
+    return schema
+
+
+def group_master_rows(collection, records):
+    """Assign rows by the manifest and verify exact execution coverage."""
+    executions = manifest_executions(collection)
+    rows = {split: [] for split in SPLITS}
+    seen = set()
+    counts = Counter()
+    for row in records:
+        execution_id = row["execution_id"]
+        execution = executions.get(execution_id)
+        if execution is None or (execution.task_id, execution.trace_id) != (row["task_id"], row["trace_id"]):
+            raise ValueError(f"Feature row disagrees with the collection manifest for execution {execution_id}")
+        transition = row["transition_id"]
+        if transition in seen:
+            raise ValueError(f"Duplicate transition ID in master dataset: {transition}")
+        seen.add(transition)
+        counts[execution_id] += 1
+        rows[execution.split].append({key: row[key] for key in (*ROW_METADATA, "features")})
+    for execution_id, execution in executions.items():
+        if counts[execution_id] != execution.transition_count:
+            raise ValueError(f"Transition count disagrees with the collection manifest for execution {execution_id}")
+    return rows
+
+
+def export_master(collection, data_dir, output_dir, *, from_jsonl=False):
+    directory = output_dir / "master"
+    csv_path, jsonl_path, schema_path = (directory / name for name in ("master.csv", "master.jsonl", "schema.json"))
+    check_new_outputs((csv_path, jsonl_path, schema_path))
+    if from_jsonl:
+        schema = load_feature_schema(output_dir, collection.collection)
+        if schema["dataset_version"] != collection.dataset_version:
+            raise ValueError("Saved features and collection manifest use different dataset versions")
+        rows = load_split_vectors(output_dir, schema)
+    else:
+        rows = extract_collection(collection, data_dir)
+    rows = group_master_rows(collection, chain.from_iterable(rows.values()))
+    schema = feature_schema(collection, rows)
+    records = list(chain.from_iterable(rows.values()))
+    if not records:
+        raise ValueError("Collection contains no feature rows")
+    directory.mkdir(parents=True, exist_ok=True)
+    publish_artifacts([
+        (csv_path, csv_lines(records, FEATURE_COLUMNS)),
+        (jsonl_path, (json.dumps(row, allow_nan=False) for row in records)),
+        (schema_path, [json.dumps(schema, indent=2)]),
+    ])
+    return schema
+
+
+def read_master_csv(path):
+    with path.open(encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        if reader.fieldnames != [*ROW_METADATA, *FEATURE_COLUMNS]:
+            raise ValueError(f"Master CSV columns disagree with the feature schema: {path}")
+        for record in reader:
+            location = f"{path}:{reader.line_num}"
+            if None in record:
+                raise ValueError(f"{location}: unexpected extra CSV cells")
+            try:
+                values = [json.loads(record[column]) for column in FEATURE_COLUMNS]
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"{location}: expected {len(FEATURE_COLUMNS)} finite numeric features") from error
+            row = {**{key: record[key] for key in ROW_METADATA}, "features": values}
+            validate_feature_row(row, location)
+            yield row
+
+
+def export_master_splits(collection, output_dir):
+    directory = output_dir / "master"
+    check_new_outputs(directory / f"{split}.csv" for split in SPLITS)
+    schema = load_feature_schema(directory, collection.collection)
+    if schema["dataset_version"] != collection.dataset_version:
+        raise ValueError("Saved features and collection manifest use different dataset versions")
+    rows = group_master_rows(collection, read_master_csv(directory / "master.csv"))
+    schema = feature_schema(collection, rows)
+    publish_artifacts(csv_artifacts(directory, rows, FEATURE_COLUMNS))
     return schema

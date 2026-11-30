@@ -1,29 +1,51 @@
 # Phase 7 feature engineering
 
-Export one row of numerical features per Transition Unit from a completed collection.
-The extractor checks that each stored graph matches the observed Transition
-Units and keeps the scenario splits from the collection manifest.
+Export one row of numerical features per Transition Unit from a completed
+collection. The extractor checks that each stored graph matches the observed
+Transition Units. The collection manifest keeps scenario-level split assignments.
+
+## Create the master dataset
 
 ```bash
-uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001
+uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001 --master
 ```
 
-Open `train.csv`, `validation.csv`, and `test.csv` under
-`data/features/retail-v2-batch-001/` in Excel or another spreadsheet app. Each
-CSV has four identifier columns followed by the 51 named numeric features.
-The export also includes the JSONL vectors and `schema.json`. A split with
-zero rows still has a CSV header. An execution with no Transition Units is
-counted in the schema summary.
+This writes `master.jsonl`, `master.csv`, and `schema.json` under
+`data/features/retail-v2-batch-001/master/`. The CSV has four identifier columns
+followed by the 51 named numeric features. Each execution appears in the
+manifest, including any execution without Transition Units.
 
-If you already extracted the JSONL vectors, add the CSV files from the saved
-vectors and schema.
+Reuse an existing split JSONL export to create the master files.
 
 ```bash
-uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001 --from-jsonl
+uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001 --master --from-jsonl
 ```
 
-Use `--output-dir PATH` to specify a custom feature directory. Choose the same
-directory as the existing export when adding CSVs.
+Use `--output-dir PATH` for a custom base directory. Pass that same base path
+to the downstream split command and set `MATRACE_FEATURE_DIR` to it in Jupyter.
+
+## Run EDA, then export the splits
+
+Open the notebook and run all cells. It reads the master CSV with split
+assignments from the manifest.
+
+```bash
+uv run --frozen --group eda jupyter lab notebooks/01_feature_eda.ipynb
+```
+
+Use the full view for coverage and descriptive EDA. Set
+`RELATIONSHIP_SCOPE = "train"` for decisions that will affect the model. The
+Z-score and IQR references use verified clean training executions.
+[EDA notebook](../notebooks/01_feature_eda.ipynb)
+
+After EDA, write `train.csv`, `validation.csv`, and `test.csv` in the master
+directory. The command verifies execution IDs and row counts and uses the
+manifest's split for every row of the scenario. A split with zero rows still
+gets a CSV header.
+
+```bash
+uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001 --split-master
+```
 
 ## Feature schema
 
@@ -68,7 +90,7 @@ from pathlib import Path
 
 import numpy as np
 
-directory = Path("data/features/retail-v2-batch-001")
+directory = Path("data/features/retail-v2-batch-001/master")
 schema = json.loads((directory / "schema.json").read_text())
 columns = schema["columns"]
 with (directory / "train.csv").open(encoding="utf-8", newline="") as source:
@@ -80,15 +102,5 @@ Join labels separately by execution ID when selecting clean successful
 training runs or evaluating the detector. Fit any learned preprocessing on
 the selected training rows before applying it to validation and test.
 
-## Explore the features
-
-After exporting the CSVs, open the notebook with the optional `eda` dependencies.
-
-```bash
-uv run --frozen --group eda jupyter lab notebooks/01_feature_eda.ipynb
-```
-
-The notebook audits all three splits and profiles their feature distributions.
-Relationship plots use the training split by default. Its Z-score and IQR
-thresholds use verified clean training executions from the evaluator labels.
-Excess kurtosis summarizes tail shape. [EDA notebook](../notebooks/01_feature_eda.ipynb)
+For a direct split export, run the extractor with just `--collection`. Use
+`--from-jsonl` on its own to add CSVs to an older split JSONL export.

@@ -203,3 +203,44 @@ class FeatureExtractionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Stored graph and Transition Units disagree"):
                 export_collection(Collection.model_validate(manifest), root, output)
             self.assertFalse(output.exists())
+
+    def test_master_export_and_deferred_splits_preserve_the_existing_vectors(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, graph_path = self.collection(root)
+            command = [sys.executable, str(ROOT / "scripts/extract_features.py"), "--collection", "pilot",
+                       "--data-dir", temporary]
+
+            def run(*flags, check=True):
+                return subprocess.run([*command, *flags], cwd=root, check=check, capture_output=True, text=True)
+
+            run("--master")
+            master = root / "features" / "pilot" / "master"
+            self.assertEqual({path.name for path in master.iterdir()}, {"master.csv", "master.jsonl", "schema.json"})
+            with (master / "master.csv").open(newline="") as source:
+                reader = csv.DictReader(source)
+                self.assertEqual(reader.fieldnames, [*ROW_METADATA, *FEATURE_COLUMNS])
+                self.assertEqual(len(list(reader)), 22)
+
+            csv_path = master / "master.csv"
+            original = csv_path.read_text()
+            csv_path.write_text(original + original.splitlines()[1] + "\n")
+            rejected = run("--split-master", check=False)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("Duplicate transition ID", rejected.stderr)
+            self.assertFalse((master / "train.csv").exists())
+            csv_path.write_text(original)
+            run("--split-master")
+
+            legacy = root / "legacy"
+            run("--output-dir", str(legacy))
+            for split in SPLITS:
+                self.assertEqual((master / f"{split}.csv").read_bytes(), (legacy / f"{split}.csv").read_bytes())
+            graph_path.unlink()
+            train = legacy / "train.jsonl"
+            train_rows = [json.loads(line) for line in train.read_text().splitlines()]
+            train_rows[0]["expected_outcome"] = "evaluator-only"
+            train.write_text("".join(json.dumps(row) + "\n" for row in train_rows))
+            run("--output-dir", str(legacy), "--master", "--from-jsonl")
+            self.assertEqual((legacy / "master" / "master.csv").read_bytes(), csv_path.read_bytes())
+            self.assertEqual((legacy / "master" / "master.jsonl").read_bytes(), (master / "master.jsonl").read_bytes())
