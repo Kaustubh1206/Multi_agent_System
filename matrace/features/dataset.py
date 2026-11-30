@@ -4,14 +4,13 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
-from io import StringIO
 from itertools import chain
 from typing import Literal
 
 import networkx as nx
 from pydantic import BaseModel, NonNegativeInt
 
-from dataset.utils.file_utils import publish_artifacts, read_json, read_jsonl
+from dataset.utils.file_utils import csv_text_lines, publish_artifacts, read_json, read_jsonl
 from matrace.dependency.builder import build_dependency_graph, read_transition_units
 from matrace.tracing.schema import Identifier
 
@@ -126,15 +125,10 @@ def extract_collection(collection, data_dir):
 
 def csv_lines(records, columns):
     """Flatten feature arrays into cells in the schema's column order."""
-    buffer = StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\r\n")
-    writer.writerow((*ROW_METADATA, *columns))
-    yield buffer.getvalue().removesuffix("\r\n")
-    for row in records:
-        buffer.seek(0)
-        buffer.truncate()
-        writer.writerow([*(row[field] for field in ROW_METADATA), *row["features"]])
-        yield buffer.getvalue().removesuffix("\r\n")
+    return csv_text_lines(
+        (*ROW_METADATA, *columns),
+        ([*(row[field] for field in ROW_METADATA), *row["features"]] for row in records),
+    )
 
 
 def check_new_outputs(paths):
@@ -211,10 +205,10 @@ def export_collection(collection, data_dir, output_dir):
     return schema
 
 
-def group_master_rows(collection, records):
+def group_feature_rows(collection, records, *, splits=SPLITS):
     """Assign rows by the manifest and verify exact execution coverage."""
-    executions = manifest_executions(collection)
-    rows = {split: [] for split in SPLITS}
+    executions = {key: run for key, run in manifest_executions(collection).items() if run.split in splits}
+    rows = {split: [] for split in splits}
     seen = set()
     counts = Counter()
     for row in records:
@@ -224,7 +218,7 @@ def group_master_rows(collection, records):
             raise ValueError(f"Feature row disagrees with the collection manifest for execution {execution_id}")
         transition = row["transition_id"]
         if transition in seen:
-            raise ValueError(f"Duplicate transition ID in master dataset: {transition}")
+            raise ValueError(f"Duplicate transition ID in feature dataset: {transition}")
         seen.add(transition)
         counts[execution_id] += 1
         rows[execution.split].append({key: row[key] for key in (*ROW_METADATA, "features")})
@@ -245,7 +239,7 @@ def export_master(collection, data_dir, output_dir, *, from_jsonl=False):
         rows = load_split_vectors(output_dir, schema)
     else:
         rows = extract_collection(collection, data_dir)
-    rows = group_master_rows(collection, chain.from_iterable(rows.values()))
+    rows = group_feature_rows(collection, chain.from_iterable(rows.values()))
     schema = feature_schema(collection, rows)
     records = list(chain.from_iterable(rows.values()))
     if not records:
@@ -259,11 +253,11 @@ def export_master(collection, data_dir, output_dir, *, from_jsonl=False):
     return schema
 
 
-def read_master_csv(path):
+def read_feature_csv(path):
     with path.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         if reader.fieldnames != [*ROW_METADATA, *FEATURE_COLUMNS]:
-            raise ValueError(f"Master CSV columns disagree with the feature schema: {path}")
+            raise ValueError(f"CSV columns disagree with the feature schema: {path}")
         for record in reader:
             location = f"{path}:{reader.line_num}"
             if None in record:
@@ -283,7 +277,7 @@ def export_master_splits(collection, output_dir):
     schema = load_feature_schema(directory, collection.collection)
     if schema["dataset_version"] != collection.dataset_version:
         raise ValueError("Saved features and collection manifest use different dataset versions")
-    rows = group_master_rows(collection, read_master_csv(directory / "master.csv"))
+    rows = group_feature_rows(collection, read_feature_csv(directory / "master.csv"))
     schema = feature_schema(collection, rows)
     publish_artifacts(csv_artifacts(directory, rows, FEATURE_COLUMNS))
     return schema

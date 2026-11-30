@@ -16,3 +16,5 @@ __pycache__/
 /data/graphs/collections/
 /data/manifests/collections/
 /data/features/
+/models/anomaly_detection/
+/results/anomaly_detection/

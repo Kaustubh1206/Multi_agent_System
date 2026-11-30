@@ -104,3 +104,6 @@ the selected training rows before applying it to validation and test.
 
 For a direct split export, run the extractor with just `--collection`. Use
 `--from-jsonl` on its own to add CSVs to an older split JSONL export.
+
+Fit and evaluate the initial Isolation Forest on the exported splits.
+[Phase 8 anomaly detection guide](anomaly_detection.md)

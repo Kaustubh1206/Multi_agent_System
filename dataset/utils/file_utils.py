@@ -1,5 +1,8 @@
 """Read the versioned data artifacts used by the runtime and evaluators."""
+import csv
 import json
+from io import StringIO
+from itertools import chain
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -31,6 +34,17 @@ def records_by_id(records, field):
             raise ValueError(f"Duplicate {field}: {key}")
         indexed[key] = record
     return indexed
+
+
+def csv_text_lines(header, rows):
+    """Encode CSV rows for the text artifact writer."""
+    buffer = StringIO(newline="")
+    writer = csv.writer(buffer, lineterminator="\r\n")
+    for row in chain((header,), rows):
+        buffer.seek(0)
+        buffer.truncate()
+        writer.writerow(row)
+        yield buffer.getvalue().removesuffix("\r\n")
 
 
 def publish_artifacts(artifacts):
