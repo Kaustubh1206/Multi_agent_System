@@ -14,3 +14,4 @@ __pycache__/
 /data/transitions/collections/
 /data/graphs/collections/
 /data/manifests/collections/
+/data/features/

@@ -1,6 +1,7 @@
 """Read the versioned data artifacts used by the runtime and evaluators."""
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,3 +31,25 @@ def records_by_id(records, field):
             raise ValueError(f"Duplicate {field}: {key}")
         indexed[key] = record
     return indexed
+
+
+def publish_artifacts(artifacts):
+    """Write a set of text artifacts without overwriting an existing output."""
+    written = []
+    try:
+        for path, lines in artifacts:
+            temporary = None
+            try:
+                with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as output:
+                    temporary = Path(output.name)
+                    for line in lines:
+                        output.write(line + "\n")
+                path.hardlink_to(temporary)
+                written.append(path)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
+    except BaseException:
+        for path in written:
+            path.unlink()
+        raise

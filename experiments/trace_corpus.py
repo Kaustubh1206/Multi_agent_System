@@ -4,8 +4,6 @@ import hashlib
 import json
 import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import networkx as nx
 
@@ -122,25 +120,3 @@ def derive_artifacts(paths, traces, labels, splits, data_dir):
             "graph_file": paths["graphs"].relative_to(data_dir).as_posix() if units else None,
         })
     return transitions, graphs, records
-
-
-def publish_artifacts(artifacts):
-    """Publish derived files without overwriting an existing collection."""
-    written = []
-    try:
-        for path, lines in artifacts:
-            temporary = None
-            try:
-                with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as output:
-                    temporary = Path(output.name)
-                    for line in lines:
-                        output.write(line + "\n")
-                path.hardlink_to(temporary)
-                written.append(path)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-    except BaseException:
-        for path in written:
-            path.unlink()
-        raise

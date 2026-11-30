@@ -60,3 +60,5 @@ current authored scenarios and records the reference files used for that check.
 
 Open any resulting Transition Unit or dependency graph export in the local
 viewer. [Dependency graph guide](dependency_graphs.md#visualize-an-execution)
+
+Export numerical rows from the collection. [Phase 7 feature guide](feature_engineering.md)

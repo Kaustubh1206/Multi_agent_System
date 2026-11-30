@@ -14,7 +14,7 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `data/ground_truth/` | Authored expected outcomes joined to scenarios by ID |
 | `data/fixtures/` and `data/manifests/` | Versioned fixture metadata, the simple-retail baseline, and dataset metadata |
 | `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
-| `matrace/` | Local traces, Transition Units, and execution dependency graphs |
+| `matrace/` | Local traces, Transition Units, dependency graphs, and numeric features |
 | `experiments/` | Controlled faults, paired runs, and versioned execution collections |
 | `configs/` | Default experimental fault plan |
 | `scripts/` | Dataset validation, trace conversion, graph export, and viewing |
@@ -152,6 +152,7 @@ Use the [Transition Unit guide](docs/transition_units.md) to convert those trace
 Use the [controlled fault pilot guide](docs/fault_injection.md) to collect Phase 5 runs.
 Build per-execution dependency graphs from those runs. [Dependency graph guide](docs/dependency_graphs.md)
 Collect a broader set of clean and faulted execution artifacts for feature engineering. [Corpus collection guide](docs/trace_collection.md)
+Export numeric Transition Unit features grouped by dataset split. [Feature engineering guide](docs/feature_engineering.md)
 The [DeepEval guide](evaluation/deepeval/README.md) documents scoring.
 
 ## Dataset and tests

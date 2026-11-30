@@ -9,14 +9,14 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from dataset.utils.file_utils import DATA_DIR, ROOT, read_jsonl
+from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts, read_jsonl
 from evaluation.deepeval.dataset import ACTION_TASKS, PHASE2_TASKS, TASKS
 from evaluation.deepeval.runner import preflight
 
 from .run_fault_pilot import ExecutionLabel, FaultPlan, collect_execution
 from .trace_corpus import (
     collection_paths, derive_artifacts, index_traces, linked_executions, manifest_metadata,
-    publish_artifacts, scenario_splits,
+    scenario_splits,
 )
 
 
