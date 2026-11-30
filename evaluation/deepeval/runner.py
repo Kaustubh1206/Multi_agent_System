@@ -55,13 +55,14 @@ class EvaluationContext(BaseCallbackHandler):
 
 def preflight(judge_name):
     with urllib.request.urlopen(ollama_url() + "/api/tags", timeout=5) as response:
-        installed = {m["name"] for m in json.load(response)["models"]}
+        installed = {model["name"]: model for model in json.load(response)["models"]}
     required = {"qwen3:4b", "qwen3:0.6b"}
     if judge_name:
         required.add(judge_name)
-    missing = required - installed
+    missing = required - installed.keys()
     if missing:
         raise RuntimeError("Missing Ollama models: " + ", ".join(sorted(missing)) + ". Check ollama list and pull the missing tags.")
+    return {name: installed[name].get("digest") for name in sorted(required)}
 
 
 

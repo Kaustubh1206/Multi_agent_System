@@ -10,3 +10,7 @@ __pycache__/
 /.langgraph_api/
 /data/ground_truth/execution_labels/
 /data/traces/phase5/
+/data/traces/collections/
+/data/transitions/collections/
+/data/graphs/collections/
+/data/manifests/collections/

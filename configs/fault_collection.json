@@ -1,0 +1,49 @@
+[
+  {
+    "task_id": "V2-01",
+    "fault": {"fault_id": "order-lookup-timeout", "category": "F1", "target_agent": "order",
+              "target_tool": "get_order", "effect": "timeout"}
+  },
+  {
+    "task_id": "V2-02",
+    "fault": {"fault_id": "identity-tool-exception", "category": "F1", "target_agent": "identity",
+              "target_tool": "identify_customer", "effect": "exception"}
+  },
+  {
+    "task_id": "V2-06",
+    "fault": {"fault_id": "wrong-split-shipment-status", "category": "F2", "target_agent": "order",
+              "target_tool": "get_order", "effect": "replace_result",
+              "replacements": [{"path": ["order", "status"], "value": "processing"}]}
+  },
+  {
+    "task_id": "V2-04",
+    "fault": {"fault_id": "returns-policy-unavailable", "category": "F3", "target_agent": "policy",
+              "target_tool": "get_policy", "effect": "replace_result",
+              "replacements": [{"path": ["status"], "value": "unsupported"}]}
+  },
+  {
+    "task_id": "V2-08",
+    "fault": {"fault_id": "unconsumed-return-policy-text", "category": "F3", "target_agent": "order",
+              "target_tool": "get_policy", "effect": "replace_result",
+              "replacements": [{"path": ["answer"], "value": "Return within 90 days."}]}
+  },
+  {
+    "task_id": "V2-07",
+    "fault": {"fault_id": "incorrect-return-denial", "category": "F4", "target_agent": "order",
+              "target_tool": "check_order_eligibility", "effect": "replace_result",
+              "replacements": [{"path": ["eligible"], "value": false},
+                               {"path": ["outcome"], "value": "ineligible"},
+                               {"path": ["reason_code"], "value": "return_window_expired"},
+                               {"path": ["explanation"], "value": "This order is outside its return window."}]}
+  },
+  {
+    "task_id": "V2-21",
+    "fault": {"fault_id": "missing-cancellation-write", "category": "F5", "target_agent": "order",
+              "target_tool": "execute_order_action", "effect": "skip_write"}
+  },
+  {
+    "task_id": "V2-32",
+    "fault": {"fault_id": "missing-refund-write", "category": "F5", "target_agent": "order",
+              "target_tool": "execute_order_action", "effect": "skip_write"}
+  }
+]
