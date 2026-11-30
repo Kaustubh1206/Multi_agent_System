@@ -16,9 +16,11 @@ The runtime uses the fictional `retail-v2.0` fixture with 20 customers and
 | `evaluation/` | Deterministic checks, DeepEval runner and metric implementations |
 | `matrace/` | Local traces, Transition Units, and execution dependency graphs |
 | `experiments/` | Controlled fault injection and paired synthetic runs |
-| `scripts/validate_dataset.py` | Offline fixture and pilot validation |
-| `tests/` | Tests grouped by dataset, retail MAS, and evaluation |
-| `docs/` and `results/deepeval/` | Policy, project notes, and prior evaluation reports |
+| `scripts/` | Dataset validation, trace conversion, graph export, and viewing |
+| `tests/` | Tests grouped by component |
+| `docs/` | Business rules and operating guides, with research notes under `docs/notes/` |
+| `results/` | DeepEval reports and diagnostic logs |
+| `main.py` | Interactive retail MAS entry point |
 
 The fixture loader joins the six JSON collections into the nested order records
 used by the graph. The runner receives scenario inputs and keeps authored
@@ -37,7 +39,7 @@ ollama pull qwen3:0.6b
 Start `ollama serve` if the local service is not already running, then run:
 
 ```bash
-uv run --frozen python run_local.py --trace /tmp/retail-run.jsonl
+uv run --frozen python main.py --trace /tmp/retail-run.jsonl
 ```
 
 Use a new trace filename for each run. Direct Python callers can import

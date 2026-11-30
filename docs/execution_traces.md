@@ -14,7 +14,7 @@ uv run --frozen python -m evaluation.deepeval.focus --deterministic-only \
 Each run writes one file with a unique name. The runner reports deterministic
 results separately and saves the trace even when a case fails its checks.
 `--deterministic-only` skips the DeepEval judge. For an interactive trace, use
-`uv run --frozen python run_local.py --trace /tmp/retail-trace.jsonl`. Use a new
+`uv run --frozen python main.py --trace /tmp/retail-trace.jsonl`. Use a new
 filename for each run.
 
 ## What each record contains

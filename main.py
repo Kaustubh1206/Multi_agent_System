@@ -1,5 +1,4 @@
-def main():
-    print("Hello from mulit-agent-system!")
+from retail_mas.cli import main
 
 
 if __name__ == "__main__":
