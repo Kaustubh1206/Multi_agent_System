@@ -35,6 +35,8 @@ without loading experimental labels, expected outcomes, or fault plans.
 
 Evidence citations use a Transition Unit ID and a JSON Pointer into its Phase 9
 node. For example, `/tools/0/response` identifies the first tool response.
+The model selects short references such as `T1` and `E3` from the prompt.
+The Analyst fills in the recorded transition ID, agent, evidence path, and observed value.
 The validator checks citation paths, the primary agent and transition, recovery
 guidance targets, and downstream dependency paths for affected transitions.
 Transition assessments distinguish introducing a failure, consuming incorrect
@@ -42,6 +44,8 @@ information, propagating a failure, executing correctly, and showing a symptom.
 
 The report's `source` distinguishes a model response from an empty candidate
 region and an abstention after invalid model output. Empty regions skip the
-model call. Invalid reports receive one retry. `confidence` is the model's
-self-reported estimate. Recovery guidance is advisory. Root-cause accuracy
+model call. A rejected structured response gets one retry with Ollama's JSON mode.
+The terminal and the report's `attempt_issues` show why an attempt was rejected.
+For `output_limit` errors, `--max-output-tokens` adjusts the response budget.
+`confidence` is the model's self-reported estimate. Recovery guidance is advisory. Root-cause accuracy
 requires independently verified causal-origin labels.

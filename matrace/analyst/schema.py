@@ -9,6 +9,15 @@ from matrace.transitions.schema import FieldChange, ModelDecision, OrderDelta, R
 
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+DiagnosisStatus = Literal["diagnosed", "uncertain", "no_failure_observed"]
+FailureCategory = Literal[
+    "tool_execution_failure", "incorrect_data_retrieval", "incorrect_policy_retrieval", "incorrect_decision",
+    "incorrect_action_execution", "other",
+]
+TransitionRole = Literal[
+    "introduced_failure", "consumed_incorrect_information", "propagated_failure", "executed_correctly", "visible_symptom",
+]
+Confidence = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class ObservedTool(ToolAction, ToolFeedback):
@@ -115,9 +124,7 @@ class Hypothesis(Record):
 
 class TransitionAssessment(Record):
     transition_id: Identifier
-    role: Literal[
-        "introduced_failure", "consumed_incorrect_information", "propagated_failure", "executed_correctly", "visible_symptom",
-    ]
+    role: TransitionRole
     explanation: Text
     evidence: list[EvidenceReference] = Field(min_length=1)
 
@@ -129,20 +136,17 @@ class RecoveryGuidance(Record):
 
 
 class Diagnosis(Record):
-    status: Literal["diagnosed", "uncertain", "no_failure_observed"]
+    status: DiagnosisStatus
     responsible_agent: Identifier | None
     failure_transition_id: Identifier | None
-    failure_category: Literal[
-        "tool_execution_failure", "incorrect_data_retrieval", "incorrect_policy_retrieval", "incorrect_decision",
-        "incorrect_action_execution", "other",
-    ] | None
+    failure_category: FailureCategory | None
     root_cause: Text | None
     summary: Text
     affected_transitions: list[Identifier]
     evidence: list[EvidenceReference]
     alternative_hypotheses: list[Hypothesis] = Field(max_length=3)
     transition_assessments: list[TransitionAssessment]
-    confidence: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+    confidence: Confidence
     recovery_possible: bool | None
     guidance: list[RecoveryGuidance]
 
@@ -167,14 +171,53 @@ class Diagnosis(Record):
         return self
 
 
+class DraftFinding(Record):
+    transition: Identifier
+    explanation: Text
+    evidence: list[Identifier]
+
+
+class DraftAssessment(DraftFinding):
+    role: TransitionRole
+
+
+class DraftGuidance(Record):
+    transition: Identifier
+    instruction: Text
+
+
+class DiagnosisDraft(Record):
+    """The model selects from short references supplied with this execution."""
+
+    status: DiagnosisStatus
+    summary: Text
+    origin: Identifier | None = None
+    category: FailureCategory | None = None
+    cause: Text | None = None
+    evidence: list[Identifier] = Field(default_factory=list)
+    affected: list[Identifier] = Field(default_factory=list)
+    alternatives: list[DraftFinding] = Field(default_factory=list, max_length=3)
+    assessments: list[DraftAssessment] = Field(default_factory=list)
+    confidence: Confidence = 0
+    recovery_possible: bool | None = None
+    guidance: list[DraftGuidance] = Field(default_factory=list)
+
+
+class AttemptIssue(Record):
+    attempt: PositiveInt
+    kind: Literal["empty_output", "output_limit", "invalid_json", "schema_validation", "evidence_validation"]
+    detail: Text
+
+
 class AnalysisResult(Record):
     schema_version: Literal[1] = 1
     execution_id: Identifier
     trace_id: Identifier
     task_id: Identifier
     model: Identifier
-    prompt_version: Literal[1] = 1
+    prompt_version: Literal[1, 2] = 2
     seed_strategy: Literal["threshold", "top_k_fallback", "abstain"]
     source: Literal["model", "empty_region", "invalid_model_output"]
     attempts: NonNegativeInt
     diagnosis: Diagnosis
+    attempt_issues: list[AttemptIssue] = Field(default_factory=list)
