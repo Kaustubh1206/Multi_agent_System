@@ -27,7 +27,7 @@ the selection reason, seed IDs, retained dependency edges, and selected
 Transition Units. Each unit includes scores, routing decisions, relevant
 state inputs and changes, and paired tool actions and feedback. The packet
 omits repeated message history and keeps recorded model decisions, agent
-results, and human resume evidence. This is input for the later analyst.
+results, and human resume evidence. Pass it to the [Phase 10 LLM Analyst](llm_analyst.md).
 
 ## How to read coverage
 

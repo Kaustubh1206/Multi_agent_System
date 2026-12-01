@@ -30,6 +30,7 @@ class Execution(BaseModel):
     transition_count: NonNegativeInt
     transitions_file: Identifier | None
     graph_file: Identifier | None
+    trace_file: Identifier | None = None
 
 
 class Collection(BaseModel):

@@ -19,3 +19,4 @@ __pycache__/
 /models/anomaly_detection/
 /results/anomaly_detection/
 /results/candidate_regions/
+/results/analyst/
