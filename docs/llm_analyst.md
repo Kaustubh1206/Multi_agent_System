@@ -49,3 +49,33 @@ The terminal and the report's `attempt_issues` show why an attempt was rejected.
 For `output_limit` errors, `--max-output-tokens` adjusts the response budget.
 `confidence` is the model's self-reported estimate. Recovery guidance is advisory. Root-cause accuracy
 requires independently verified causal-origin labels.
+
+## Offline attribution evaluation
+
+Run the evaluator on the saved diagnoses. For a run written to `retry`, use
+the following command. The evaluator uses the saved manifest, graphs, and
+labels entirely offline.
+
+```bash
+uv run --frozen python -m experiments.evaluate_attribution \
+  --collection retail-v2-batch-001-heldout \
+  --diagnoses results/analyst/retail-v2-batch-001-heldout/retry/test_diagnoses.jsonl
+```
+
+The terminal shows the Analyst dispositions by execution category. The
+`test_attribution_evaluation.json` report also lists the matched executions,
+their deterministic task outcomes, the Analyst summaries and hypotheses, and
+the number of diagnoses with recovery guidance. Model abstentions, invalid
+model responses, and empty regions have separate counts. A partial diagnosis
+export lists the execution IDs without reports.
+
+Causal-origin accuracy uses failed executions with a verified origin label.
+Injection-location accuracy uses verified applied injections and includes
+both successful and failed injected executions. Agent and step hits are
+reported independently and jointly. Accuracy denominators include every
+evaluated execution with the relevant label, including abstentions. A rate
+is `null` when that label is unavailable on every evaluated execution. Mean
+absolute step distance uses only labeled executions with a primary prediction.
+
+Use `--labels PATH` to evaluate against an independently verified label file.
+Use `--output-dir PATH` to store another report while preserving prior results.
