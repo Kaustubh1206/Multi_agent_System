@@ -99,3 +99,6 @@ By default the commands use the master feature directory when it contains
 a schema, then use the original split export when no master schema exists.
 Set `--features-dir PATH` to select a specific directory containing
 `schema.json` and the split CSVs.
+
+Use the saved score CSV and dependency graphs to build the analyst’s
+candidate evidence. [Phase 9 region guide](candidate_regions.md)

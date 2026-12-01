@@ -18,3 +18,4 @@ __pycache__/
 /data/features/
 /models/anomaly_detection/
 /results/anomaly_detection/
+/results/candidate_regions/

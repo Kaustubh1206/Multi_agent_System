@@ -27,6 +27,7 @@ class ExecutionEvidence(BaseModel):
     injection_applied: StrictBool
     fault: JsonObject | None = None
     injected_fault_transition: Identifier | None = None
+    causal_origin_transition: Identifier | None = None
     applied_locations: list[AppliedLocation] = Field(default_factory=list)
 
     @property
@@ -54,6 +55,19 @@ def verified_clean_rows(rows, evidence):
     return [row for row in rows if row["execution_id"] in eligible]
 
 
+def applied_transition_ids(label, known_nodes):
+    if label.category not in ("fault_injected_failure", "fault_injected_success") or not label.injection_applied:
+        return set()
+    targets = {transition_id(location.invocation_id) for location in label.applied_locations}
+    if label.injected_fault_transition:
+        if targets and label.injected_fault_transition not in targets:
+            raise ValueError(f"Primary fault location disagrees with applied locations for {label.execution_id}")
+        targets.add(label.injected_fault_transition)
+    if not targets or targets - known_nodes:
+        raise ValueError(f"Applied fault locations disagree with scored transitions for {label.execution_id}")
+    return targets
+
+
 def evaluate_scores(scores, evidence):
     by_execution = defaultdict(list)
     for row in scores:
@@ -68,14 +82,7 @@ def evaluate_scores(scores, evidence):
             continue
         if label.verified_clean:
             normal.extend(rows)
-        elif label.category in ("fault_injected_failure", "fault_injected_success") and label.injection_applied:
-            targets = {transition_id(location.invocation_id) for location in label.applied_locations}
-            if label.injected_fault_transition:
-                if targets and label.injected_fault_transition not in targets:
-                    raise ValueError(f"Primary fault location disagrees with applied locations for {execution_id}")
-                targets.add(label.injected_fault_transition)
-            if not targets or targets - {row["transition_id"] for row in rows}:
-                raise ValueError(f"Applied fault locations disagree with scored transitions for {execution_id}")
+        elif targets := applied_transition_ids(label, {row["transition_id"] for row in rows}):
             target_rows.extend(row for row in rows if row["transition_id"] in targets)
             ranked = sorted(rows, key=lambda row: row["anomaly_score"], reverse=True)
             ranks.append(next(index for index, row in enumerate(ranked, start=1) if row["transition_id"] in targets))

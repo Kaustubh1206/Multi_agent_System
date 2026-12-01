@@ -12,7 +12,8 @@ PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from matrace.dependency import build_dependency_graph, build_dependency_graphs, candidate_subgraph
+from matrace.dependency import build_dependency_graphs, candidate_subgraph
+from matrace.dependency.builder import observed_dependency_graph
 from matrace.dependency.visualization import EDGE_STYLES, to_dot
 from matrace.transitions.schema import TransitionUnit
 
@@ -25,16 +26,7 @@ def load_graphs(payload):
     if "nodes" not in records[0]:
         return build_dependency_graphs(TransitionUnit.model_validate(record) for record in records)
 
-    graphs = []
-    for record in records:
-        graph = nx.node_link_graph(record, edges="edges")
-        observed = build_dependency_graph(
-            TransitionUnit.model_validate(attrs) for _, attrs in graph.nodes(data=True)
-        )
-        if not nx.utils.graphs_equal(graph, observed):
-            raise ValueError("A dependency graph disagrees with its recorded Transition Units.")
-        graphs.append(observed)
-    return graphs
+    return [observed_dependency_graph(record) for record in records]
 
 
 def transition_label(unit):

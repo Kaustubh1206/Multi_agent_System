@@ -105,6 +105,17 @@ def build_dependency_graphs(units):
     return [build_dependency_graph(by_execution[execution_id]) for execution_id in sorted(by_execution)]
 
 
+def observed_dependency_graph(record):
+    """Rebuild a saved graph from its embedded Transition Units and check the links."""
+    if not isinstance(record, dict) or record.get("directed") is not True or record.get("multigraph") is not True:
+        raise ValueError("Expected a saved directed dependency multigraph.")
+    graph = nx.node_link_graph(record, edges="edges")
+    observed = build_dependency_graph(TransitionUnit.model_validate(attrs) for _, attrs in graph.nodes(data=True))
+    if not nx.utils.graphs_equal(graph, observed):
+        raise ValueError("A dependency graph disagrees with its recorded Transition Units.")
+    return observed
+
+
 def upstream_state_provenance(graph, transition_id, field):
     """Return producer transition IDs for a field, newest first along its observed lineage."""
     if transition_id not in graph:
