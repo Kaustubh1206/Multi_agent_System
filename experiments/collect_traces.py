@@ -1,7 +1,6 @@
 """Collect a versioned corpus of observable retail runs and evaluator labels."""
 
 import argparse
-import json
 import re
 import shutil
 from collections import Counter, defaultdict
@@ -9,14 +8,13 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts, read_jsonl
+from dataset.utils.file_utils import DATA_DIR, ROOT, read_jsonl
 from evaluation.deepeval.dataset import ACTION_TASKS, PHASE2_TASKS, TASKS
 from evaluation.deepeval.runner import preflight
 
 from .run_fault_pilot import ExecutionLabel, FaultPlan, collect_execution
 from .trace_corpus import (
-    collection_paths, derive_artifacts, index_traces, linked_executions, manifest_metadata,
-    scenario_splits,
+    collection_paths, index_traces, linked_executions, manifest_metadata, publish_collection, scenario_splits,
 )
 
 
@@ -118,22 +116,16 @@ def main():
         labels = linked_executions(
             (ExecutionLabel.model_validate(row) for row in read_jsonl(paths["labels"])), traces, cases,
         )
-        transitions, graphs, records = derive_artifacts(paths, traces, labels, splits, data_dir)
-        manifest = {
+        metadata = {
             **metadata, "collection": args.collection, "source": "imported" if importing else "live",
             "ollama_model_digests": models, "split_seed": args.split_seed, "task_splits": splits,
-            "labels_file": paths["labels"].relative_to(data_dir).as_posix(), "executions": records,
         }
-        publish_artifacts((
-            (paths["transitions"], transitions),
-            (paths["graphs"], graphs),
-            (paths["manifest"], [json.dumps(manifest, ensure_ascii=False, indent=2)]),
-        ))
+        execution_count, graph_count = publish_collection(paths, traces, labels, data_dir, metadata)
     except (OSError, ValueError, RuntimeError) as error:
         parser.error(str(error))
 
     counts = Counter(label.category for label in labels.values())
-    print(f"Collected {len(records)} executions and built {len(graphs)} graphs.")
+    print(f"Collected {execution_count} executions and built {graph_count} graphs.")
     print(", ".join(f"{category}={count}" for category, count in sorted(counts.items())))
     print(f"Manifest: {paths['manifest']}")
     return 0

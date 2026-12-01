@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import networkx as nx
 
-from dataset.utils.file_utils import DATABASE_FILES, DATA_DIR, ROOT, read_json
+from dataset.utils.file_utils import DATABASE_FILES, DATA_DIR, ROOT, publish_artifacts, read_json
 from matrace.dependency import build_dependency_graph
 from matrace.tracing.schema import ExecutionStarted, NodeInvocation, ToolCall
 from matrace.transitions.builder import build_transitions, read_trace
@@ -120,3 +120,16 @@ def derive_artifacts(paths, traces, labels, splits, data_dir):
             "graph_file": paths["graphs"].relative_to(data_dir).as_posix() if units else None,
         })
     return transitions, graphs, records
+
+
+def publish_collection(paths, traces, labels, data_dir, metadata):
+    transitions, graphs, records = derive_artifacts(paths, traces, labels, metadata["task_splits"], data_dir)
+    manifest = {
+        **metadata, "labels_file": paths["labels"].relative_to(data_dir).as_posix(), "executions": records,
+    }
+    publish_artifacts((
+        (paths["transitions"], transitions),
+        (paths["graphs"], graphs),
+        (paths["manifest"], [json.dumps(manifest, ensure_ascii=False, indent=2)]),
+    ))
+    return len(records), len(graphs)

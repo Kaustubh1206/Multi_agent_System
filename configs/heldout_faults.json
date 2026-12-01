@@ -1,0 +1,33 @@
+[
+  {
+    "task_id": "V2-09",
+    "fault": {"fault_id": "heldout-incorrect-return-denial", "category": "F4", "target_agent": "order",
+              "target_tool": "check_order_eligibility", "effect": "replace_result",
+              "replacements": [{"path": ["eligible"], "value": false},
+                               {"path": ["outcome"], "value": "ineligible"},
+                               {"path": ["reason_code"], "value": "return_window_expired"},
+                               {"path": ["explanation"], "value": "This order is outside its return window."}]}
+  },
+  {
+    "task_id": "V2-12",
+    "fault": {"fault_id": "heldout-policy-unavailable", "category": "F3", "target_agent": "order",
+              "target_tool": "get_policy", "effect": "replace_result",
+              "replacements": [{"path": ["status"], "value": "unsupported"}]}
+  },
+  {
+    "task_id": "V2-14",
+    "fault": {"fault_id": "heldout-wrong-order-reference", "category": "F2", "target_agent": "order",
+              "target_tool": "get_order", "effect": "replace_result",
+              "replacements": [{"path": ["order", "order_id"], "value": "ORD-2999"}]}
+  },
+  {
+    "task_id": "V2-22",
+    "fault": {"fault_id": "heldout-cancellation-eligibility-timeout", "category": "F1", "target_agent": "order",
+              "target_tool": "check_order_eligibility", "effect": "timeout"}
+  },
+  {
+    "task_id": "V2-25",
+    "fault": {"fault_id": "heldout-missing-order-response", "category": "F1", "target_agent": "order",
+              "target_tool": "get_order", "effect": "missing_result"}
+  }
+]

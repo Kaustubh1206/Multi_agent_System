@@ -60,6 +60,34 @@ require both groups. Unavailable metrics appear as `null`. The initial
 40-execution split plan reserves its faulted scenarios in training and
 validation, so the test split can measure clean false positives.
 
+## Add faults to the held-out test set
+
+Collect a separate extension of the original test scenarios. The default
+plan targets the five existing held-out tasks and reuses their recorded
+clean test runs as controls. Each new fault links to a control that reached
+the intended tool call. The original collection and detector stay on disk
+as the experiment reference. [Held-out fault plan](../configs/heldout_faults.json)
+
+```bash
+uv run --frozen python -m experiments.collect_heldout_faults \
+  --base-collection retail-v2-batch-001 --collection retail-v2-batch-001-heldout
+
+uv run --frozen python scripts/extract_features.py --collection retail-v2-batch-001-heldout
+
+uv run --frozen python -m experiments.evaluate_detection --collection retail-v2-batch-001-heldout
+```
+
+The evaluation command reads the saved detector from the base collection
+and uses its frozen threshold. The extension writes its own scores and
+evaluation summary under
+`results/anomaly_detection/retail-v2-batch-001-heldout/graph-aware/`.
+Use `--model-dir PATH` if the base model lives outside its default path.
+
+The collector checks the fixture and authored scenario hashes and compares
+Ollama model digests when they are recorded. It reports how many planned
+faults were verified. To target a different set of test scenarios, pass a
+custom `--fault-plan`. Use `--repeats N` for repeated faulted executions.
+
 ## Compare feature sets
 
 Run both commands with `--feature-set transition-only` for the ablation. The

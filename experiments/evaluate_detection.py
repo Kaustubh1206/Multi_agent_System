@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dataset.utils.file_utils import DATA_DIR, ROOT, csv_text_lines, publish_artifacts
 from evaluation.detection import evaluate_scores, load_evidence
-from matrace.detection.dataset import feature_directory, load_collection, load_split_features
+from matrace.detection.dataset import feature_directory, frozen_model_collection, load_collection, load_split_features
 from matrace.detection.isolation_forest import FEATURE_SETS, load_detector
 from matrace.features.dataset import ROW_METADATA
 
@@ -24,9 +24,10 @@ def main():
     args = parser.parse_args()
     try:
         collection, manifest = load_collection(args.data_dir, args.collection)
-        model_dir = args.model_dir or ROOT / "models" / "anomaly_detection" / args.collection / args.feature_set
+        model_collection = frozen_model_collection(args.data_dir, collection, manifest, args.split)
+        model_dir = args.model_dir or ROOT / "models" / "anomaly_detection" / model_collection / args.feature_set
         detector = load_detector(model_dir / "detector.joblib")
-        if (detector.collection, detector.dataset_version) != (collection.collection, collection.dataset_version):
+        if (detector.collection, detector.dataset_version) != (model_collection, collection.dataset_version):
             raise ValueError("Detector and feature collection do not match.")
         directory = feature_directory(args.data_dir, args.collection, args.features_dir)
         rows = load_split_features(collection, directory, args.split)
@@ -43,7 +44,10 @@ def main():
         if not args.score_only:
             evidence = load_evidence(args.data_dir / manifest["labels_file"], scores)
             metrics = evaluate_scores(scores, evidence)
-            report = {**detector.metadata(), "evaluation_split": args.split, "metrics": metrics}
+            report = {
+                **detector.metadata(), "evaluation_collection": collection.collection,
+                "evaluation_split": args.split, "metrics": metrics,
+            }
             artifacts.append((output / f"{args.split}_evaluation.json", [json.dumps(report, indent=2, allow_nan=False)]))
         output.mkdir(parents=True, exist_ok=True)
         publish_artifacts(artifacts)
