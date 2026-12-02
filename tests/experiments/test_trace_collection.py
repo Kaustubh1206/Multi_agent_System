@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from experiments.collect_traces import main
 from experiments.trace_corpus import collection_paths, scenario_splits
+from experiments.validate_development_pilot import evaluate_pilot
 from retail_mas.objects import IdentityOutput, OrderOutput, SupervisorOutput
 
 
@@ -78,6 +79,23 @@ class TraceCollectionTests(unittest.TestCase):
             self.assertIsNone(imported_manifest["ollama_model_digests"])
             self.assertEqual(imported_manifest["task_splits"], manifest["task_splits"])
             preflight.assert_called_once_with(None)
+
+            report = evaluate_pilot(root, "sample")
+            self.assertEqual(report["pairs_verified"], 2)
+            timeout, write = report["pairs"]
+            self.assertEqual(timeout["faulted"]["tool_error_type"], "TimeoutError")
+            self.assertEqual(write["clean"]["order"]["after_status"], "cancelled")
+            self.assertEqual(write["faulted"]["tool_status"], "completed")
+            self.assertEqual(write["faulted"]["order"]["after_status"], "pending")
+
+            trace_path = root / by_id[write["faulted"]["execution_id"]]["trace_file"]
+            events = [json.loads(row) for row in trace_path.read_text().splitlines()]
+            mutation = next(event["database_changes"] for event in events if event.get("database_changes"))
+            mutation["after"]["status"] = "cancelled"
+            trace_path.write_text("".join(json.dumps(event) + "\n" for event in events))
+            inconsistent = evaluate_pilot(root, "sample")
+            self.assertEqual(inconsistent["pairs_verified"], 1)
+            self.assertFalse(inconsistent["pairs"][1]["checks"]["cancellation_write_suppressed"])
 
     def test_splits_are_reproducible_for_the_same_catalog(self):
         tasks = [f"task-{index:02}" for index in range(32)]
