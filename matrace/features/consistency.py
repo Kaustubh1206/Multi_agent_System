@@ -113,6 +113,12 @@ def action_decision_mismatch(tool, proposal, receipt, calls):
 
 
 def action_state_mismatch(unit, proposal, receipt):
+    db_before = as_object(unit.observation.get("runtime_database")).get("transaction_count")
+    db_after = as_object(unit.feedback.agent_output.get("runtime_database")).get("transaction_count")
+    return receipt_state_mismatch(unit.state_delta.order, proposal, receipt, db_before=db_before, db_after=db_after)
+
+
+def receipt_state_mismatch(delta, proposal, receipt, *, db_before=None, db_after=None):
     if receipt.get("replayed") is True:
         return False
     action = proposal.get("action")
@@ -120,7 +126,6 @@ def action_state_mismatch(unit, proposal, receipt):
         return False
     field, root = RECEIPT_FIELDS[action]
     claim = as_object(receipt.get("change"))
-    delta = unit.state_delta.order
     if not delta or root not in delta.fields or claim.get("field") != field:
         return True
     if differs(receipt.get("operation_id"), delta.operation_id) or differs(receipt.get("order_id"), delta.order_id):
@@ -144,8 +149,6 @@ def action_state_mismatch(unit, proposal, receipt):
         if type(before) is not int or type(after) is not int or type(quantity) is not int or after != before + quantity:
             return True
 
-    db_before = as_object(unit.observation.get("runtime_database")).get("transaction_count")
-    db_after = as_object(unit.feedback.agent_output.get("runtime_database")).get("transaction_count")
     return type(db_before) is int and type(db_after) is int and db_after != db_before + 1
 
 

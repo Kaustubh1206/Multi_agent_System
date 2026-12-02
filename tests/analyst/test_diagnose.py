@@ -19,6 +19,7 @@ from matrace.detection.regions import AnomalyScore, build_candidate_region
 from matrace.tracing.collector import TraceRecorder
 from matrace.transitions.builder import build_transitions, read_trace
 from tests.detection.test_regions import example_graph, example_scores
+from tests.features.test_extractor import pilot_executions
 
 
 def example_region(*, flagged=True, fallback_top_k=1):
@@ -55,6 +56,23 @@ def reply(draft):
     return AIMessage(content=json.dumps(draft))
 
 
+def pilot_region(task_id, *, faulted):
+    units = next(units for units in pilot_executions() if units[0].task_id == task_id and (
+        (units[-1].status == "failed" if task_id == "V2-01" else not units[-1].state_delta.order.fields) == faulted
+    ))
+    graph = build_dependency_graph(units)
+    return CandidateRegion.model_validate(build_candidate_region(graph, example_scores(graph), full_trace=True))
+
+
+def cite_final_step(messages, category, paths):
+    node = json.loads(messages[-1].content)["candidate_region"]["nodes"][-1]
+    aliases = {path: alias for alias, path in node["evidence_refs"].items()}
+    return reply({
+        "status": "diagnosed", "summary": "An observed failure at the final transition.",
+        "origin": node["transition_id"], "category": category, "evidence": [aliases[path] for path in paths],
+    })
+
+
 class AnalystTests(unittest.TestCase):
     def test_prompt_experiment_keeps_the_observations_and_schema_fixed(self):
         region = example_region()
@@ -79,6 +97,65 @@ class AnalystTests(unittest.TestCase):
         self.assertEqual(experiment.diagnosis.failure_transition_id, baseline.diagnosis.failure_transition_id)
         self.assertEqual(experiment.diagnosis.evidence, baseline.diagnosis.evidence)
         self.assertEqual(experiment.diagnosis.guidance, baseline.diagnosis.guidance)
+
+    def test_direct_evidence_requires_a_real_tool_error_and_its_citation(self):
+        clean = pilot_region("V2-01", faulted=False)
+        faulted = pilot_region("V2-01", faulted=True)
+        model = Mock()
+        model.invoke.side_effect = lambda messages, **_: cite_final_step(messages, "tool_execution_failure", ["/status"])
+        baseline = diagnose(clean, model, prompt_version=3)
+        self.assertEqual(baseline.diagnosis.status, "diagnosed")
+        self.assertNotIn("require_direct_evidence", baseline.model_dump())
+
+        report = diagnose(clean, model, prompt_version=3, require_direct_evidence=True)
+        self.assertEqual(report.source, "invalid_model_output")
+        self.assertIn("recorded tool error", report.attempt_issues[0].detail)
+        self.assertTrue(report.require_direct_evidence)
+
+        model.reset_mock()
+        model.invoke.side_effect = lambda messages, **_: cite_final_step(
+            messages, "tool_execution_failure", ["/status"] if model.invoke.call_count == 1 else ["/tools/0/error"],
+        )
+        report = diagnose(faulted, model, prompt_version=3, require_direct_evidence=True)
+        self.assertEqual((report.source, report.attempts), ("model", 2))
+        self.assertEqual(report.diagnosis.evidence[0].path, "/tools/0/error")
+        refs = json.loads(model.invoke.call_args.args[0][1].content)["candidate_region"]["nodes"][-1]["evidence_refs"]
+        error_alias = next(alias for alias, path in refs.items() if path == "/tools/0/error")
+        self.assertIn(f"Cite {error_alias}", report.attempt_issues[0].detail)
+
+    def test_direct_evidence_requires_a_conflicting_receipt_and_state_for_the_same_action(self):
+        clean = pilot_region("V2-21", faulted=False)
+        faulted = pilot_region("V2-21", faulted=True)
+        action_index = next(index for index, tool in enumerate(faulted.nodes[-1].tools)
+                            if tool.name == "execute_order_action")
+        receipt = f"/tools/{action_index}/response"
+        model = Mock()
+
+        def stopped_at_claim(messages, **_):
+            paths = ["/status", "/order_change"] if model.invoke.call_count == 1 else [receipt, "/order_change"]
+            return cite_final_step(messages, "incorrect_action_execution", paths)
+
+        model.invoke.side_effect = stopped_at_claim
+        report = diagnose(faulted, model, prompt_version=3, require_direct_evidence=True)
+        self.assertEqual((report.source, report.attempts), ("model", 2))
+        self.assertEqual({ref.path for ref in report.diagnosis.evidence}, {receipt, "/order_change"})
+        self.assertIn("conflicting order change for the same operation", report.attempt_issues[0].detail)
+
+        lacking_state = faulted.model_copy(update={"nodes": [*faulted.nodes[:-1], faulted.nodes[-1].model_copy(
+            update={"order_change": None},
+        )]})
+        unrelated_delta = faulted.nodes[-1].order_change.model_copy(update={"operation_id": "unrelated-action"})
+        unrelated_state = faulted.model_copy(update={"nodes": [*faulted.nodes[:-1], faulted.nodes[-1].model_copy(
+            update={"order_change": unrelated_delta},
+        )]})
+        for name, region, paths in (("matching", clean, [receipt, "/order_change"]),
+                                    ("missing", lacking_state, [receipt]),
+                                    ("different operation", unrelated_state, [receipt, "/order_change"])):
+            with self.subTest(state=name):
+                model.invoke.side_effect = lambda messages, **_: cite_final_step(messages, "incorrect_action_execution", paths)
+                report = diagnose(region, model, prompt_version=3, require_direct_evidence=True)
+                self.assertEqual(report.source, "invalid_model_output")
+                self.assertEqual(report.diagnosis.status, "uncertain")
 
     def test_can_attribute_an_upstream_lower_scoring_agent_and_its_effects(self):
         model = Mock()

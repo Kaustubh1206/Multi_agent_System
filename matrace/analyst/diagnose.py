@@ -6,6 +6,8 @@ import networkx as nx
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
 
+from matrace.features.consistency import as_object, receipt_state_mismatch
+
 from .prompt import DEFAULT_PROMPT_VERSION, SYSTEM_PROMPTS, prepare_prompt
 from .schema import AnalysisResult, AttemptIssue, Diagnosis, DiagnosisDraft
 
@@ -71,6 +73,47 @@ def verify_diagnosis(diagnosis, packet):
             raise EvidenceError("A transition assessment or alternative must cite its own evidence.")
 
 
+def recorded_action_mismatch(tool, delta):
+    receipt = as_object(tool.response)
+    change = as_object(receipt.get("change"))
+    return (
+        tool.name == "execute_order_action" and tool.error is None and receipt.get("status") == "completed"
+        and change.keys() >= {"field", "before", "after"} and delta is not None
+        and (receipt.get("order_id"), receipt.get("operation_id")) == (delta.order_id, delta.operation_id)
+        and receipt_state_mismatch(delta, as_object(tool.arguments.get("proposal")), receipt)
+    )
+
+
+def verify_direct_evidence(diagnosis, region, citations):
+    category = diagnosis.failure_category
+    if category not in ("tool_execution_failure", "incorrect_action_execution"):
+        return
+
+    primary = diagnosis.failure_transition_id
+    node = next(node for node in region.nodes if node.transition_id == primary)
+    if category == "tool_execution_failure":
+        required = [(f"/tools/{index}/error",) for index, tool in enumerate(node.tools) if tool.error]
+        description = "a recorded tool error"
+    else:
+        required = [(f"/tools/{index}/response", "/order_change") for index, tool in enumerate(node.tools)
+                    if recorded_action_mismatch(tool, node.order_change)]
+        description = "a completed receipt and a conflicting order change for the same operation"
+
+    cited_paths = {reference.path for reference in diagnosis.evidence if reference.transition_id == primary}
+    if any(cited_paths.issuperset(paths) for paths in required):
+        return
+
+    aliases = {reference.path: alias for alias, reference in citations.items() if reference.transition_id == primary}
+    reference_groups = [
+        " and ".join(aliases[path] for path in paths) for paths in required if all(path in aliases for path in paths)
+    ]
+    if reference_groups:
+        detail = f"Cite {' or '.join(reference_groups)} to support this diagnosis with {description}."
+    else:
+        detail = f"The selected transition does not show {description}. Reassess the status and origin."
+    raise EvidenceError(detail + " Use no_failure_observed if the recorded workflow is consistent.")
+
+
 def abstain(summary):
     return Diagnosis(
         status="uncertain", responsible_agent=None, failure_transition_id=None, failure_category=None,
@@ -97,11 +140,13 @@ def validation_issue(error, attempt, truncated):
     return AttemptIssue(attempt=attempt, kind="schema_validation", detail=detail)
 
 
-def analyze_region(region, context, model, *, model_name, prompt_version=DEFAULT_PROMPT_VERSION):
+def analyze_region(region, context, model, *, model_name, prompt_version=DEFAULT_PROMPT_VERSION,
+                   require_direct_evidence=False):
     base_prompt = SYSTEM_PROMPTS[prompt_version]
     metadata = {
         "execution_id": region.execution_id, "trace_id": region.trace_id, "task_id": region.task_id,
         "seed_strategy": region.seed_strategy, "model": model_name, "prompt_version": prompt_version,
+        "require_direct_evidence": require_direct_evidence,
     }
     if not region.nodes:
         return AnalysisResult(
@@ -120,6 +165,8 @@ def analyze_region(region, context, model, *, model_name, prompt_version=DEFAULT
             draft = DiagnosisDraft.model_validate_json(reply.text)
             diagnosis = resolve_diagnosis(draft, nodes, citations)
             verify_diagnosis(diagnosis, packet)
+            if require_direct_evidence:
+                verify_direct_evidence(diagnosis, region, citations)
         except ValidationError as error:
             if not reply.text.strip() and not truncated:
                 issue = AttemptIssue(attempt=attempt, kind="empty_output", detail="Ollama returned no answer text.")

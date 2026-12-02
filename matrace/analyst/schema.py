@@ -245,6 +245,7 @@ class AnalysisResult(Record):
     task_id: Identifier
     model: Identifier
     prompt_version: Literal[1, 2, 3] = 2
+    require_direct_evidence: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     seed_strategy: SeedStrategy
     source: Literal["model", "empty_region", "invalid_model_output"]
     attempts: NonNegativeInt

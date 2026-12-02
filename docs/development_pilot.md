@@ -105,3 +105,20 @@ ID. Review primary agent and step matches, the underlying citations, clean-run
 dispositions, and the specificity of recovery guidance. The `root_cause` field
 can describe the localized observable failure and its unknown mechanism.
 Causal-origin accuracy still requires independently verified labels.
+
+### Test direct evidence checks
+
+Run prompt v3 again with `--require-direct-evidence` and write to a fresh
+directory such as `rule_evidence_prompt_v3_direct`. The model receives the
+same initial prompt, packets, and response schema as in the v3 baseline.
+
+- `tool_execution_failure` requires a citation to a recorded tool error at
+  the selected transition.
+- `incorrect_action_execution` requires citations to the completed action
+  receipt and the conflicting recorded order change for the same operation.
+
+The Analyst gets one retry when a claim fails the evidence check. The report
+records the check setting and any rejected claims in `attempt_issues`.
+Other diagnosis categories use the existing citation checks. Evaluate the new
+`train_diagnoses.jsonl` with `experiments.evaluate_attribution`, then compare
+both clean-run dispositions and injected agent and step matches with v3.

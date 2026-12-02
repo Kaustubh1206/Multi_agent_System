@@ -26,6 +26,8 @@ def main():
     parser.add_argument("--model", default="qwen3:4b", help="Installed Ollama model name.")
     parser.add_argument("--prompt-version", type=int, choices=tuple(SYSTEM_PROMPTS), default=DEFAULT_PROMPT_VERSION,
                         help="Analyst prompt version. Defaults to the Phase 10 prompt (2).")
+    parser.add_argument("--require-direct-evidence", action="store_true",
+                        help="Require direct citations for tool errors and action-state mismatches.")
     parser.add_argument("--context-window", type=int, default=16384, help="Ollama context size in tokens.")
     parser.add_argument("--max-output-tokens", type=int, default=2048, help="Ollama response budget in tokens.")
     parser.add_argument("--output-dir", type=Path, help="Destination for the diagnosis JSONL.")
@@ -55,7 +57,10 @@ def main():
 
         def diagnoses():
             for region, context in inputs:
-                report = analyze_region(region, context, analyst, model_name=args.model, prompt_version=args.prompt_version)
+                report = analyze_region(
+                    region, context, analyst, model_name=args.model, prompt_version=args.prompt_version,
+                    require_direct_evidence=args.require_direct_evidence,
+                )
                 statuses[report.diagnosis.status] += 1
                 sources[report.source] += 1
                 print(f"{region.execution_id}: {report.diagnosis.status} ({report.source})", flush=True)
