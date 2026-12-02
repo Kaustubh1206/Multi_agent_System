@@ -1,39 +1,81 @@
 # Phase 10.5 paired development pilot
 
-The pilot uses two existing retail-v2.0 training scenarios. It collects one
+The pilot uses three existing retail-v2.0 training scenarios. It collects one
 clean execution and one faulted execution per case. Each execution starts from
-an independent JSON fixture and uses the same authored customer turns as its
-pair. [Development fault plan](../data/fault_injection/plans/development_faults.json)
+an independent JSON fixture. The clean run completes the authored turns. A
+faulted run can stop early after receiving the same turns up to its target
+operation. [Development fault plan](../data/fault_injection/plans/development_faults.json)
 
 | Case | Clean evidence | Faulted evidence |
 |---|---|---|
 | `V2-01` order lookup | The Order agent receives `found` for the requested order. | The same lookup records `TimeoutError` and the execution ends with `tool_error`. |
+| `V2-02` identity lookup | The explicit full name yields `ambiguous`. The email reply identifies the customer and the Order agent retrieves the order. | The first identity lookup records `RuntimeError` and the execution ends before the email reply. |
 | `V2-21` confirmed cancellation | The tool returns `completed`, the order moves from `pending` to `cancelled`, and the ledger grows from zero to one entry. | The tool returns `completed`, the recorded order stays `pending`, and the ledger stays empty. The transaction and state-change checks fail. |
 
 ## Run the pilot
 
-With the retail Ollama models available, collect the four executions under a
+With the retail Ollama models available, collect the six executions under a
 new name and run the offline verifier.
 
 ```bash
 uv run --frozen python -m experiments.collect_traces \
-  --collection retail-v2-development-pairs-001 \
-  --case V2-01 --case V2-21 \
+  --collection retail-v2-development-pairs-002 \
+  --case V2-01 --case V2-02 --case V2-21 \
   --fault-plan data/fault_injection/plans/development_faults.json
 
 uv run --frozen python -m experiments.validate_development_pilot \
-  --collection retail-v2-development-pairs-001
+  --collection retail-v2-development-pairs-002
 ```
 
 The verifier joins each applied fault to its clean control and recorded tool
 event. It checks the source fixture hashes, customer turns, tool arguments,
 fresh state, deterministic outcomes, and the evidence from the table. The
-output is `results/development_pilot/retail-v2-development-pairs-001/pair_validation.json`.
+output is `results/development_pilot/retail-v2-development-pairs-002/pair_validation.json`.
 A failed check is recorded and produces a nonzero exit status. Use a new
 collection name for a new run and `--output-dir` to keep multiple verification
 reports. The verifier can also read the corresponding pairs from an existing
 saved development collection with `--data-dir`.
 
-Keep the validation report with evaluation artifacts. It contains pair links
-and applied fault locations. The next approval step uses replay evidence to
-verify causal origins and then tests whether the Analyst can give grounded guidance.
+## Audit where evidence is lost
+
+Score the development runs with the frozen detector from the original
+collection. The audit records target rank, threshold flag, region inclusion,
+packet size, and observed violations. Use a trusted detector artifact.
+
+```bash
+uv run --frozen python -m experiments.audit_development_pilot \
+  --collection retail-v2-development-pairs-002 \
+  --detector models/anomaly_detection/retail-v2-batch-001/graph-aware/detector.joblib
+```
+
+The `diagnostics/` directory under the pilot results contains `diagnostic_audit.json`
+and four observable packet exports.
+
+| Export | Selection and content |
+|---|---|
+| `baseline_regions.jsonl` | The original Phase 9 threshold and fallback. |
+| `rule_seeds_regions.jsonl` | Adds seeds for recorded tool errors and action receipts that conflict with state changes. |
+| `rule_evidence_regions.jsonl` | Uses the same seeds and adds citable findings with tool event IDs and evidence paths. |
+| `full_trace_regions.jsonl` | Includes every recorded transition in the structured packet format. |
+
+Use the same Analyst model on each export. The `--split train` flag evaluates
+the development traces with their original split assignment. The command below
+uses the rule-evidence packet. Use a fresh output directory for each variant.
+
+```bash
+pilot=retail-v2-development-pairs-002
+output=results/development_pilot/$pilot
+uv run --frozen python -m experiments.analyze_failures \
+  --collection "$pilot" --split train \
+  --regions "$output/diagnostics/rule_evidence_regions.jsonl" \
+  --output-dir "$output/rule_evidence"
+
+uv run --frozen python -m experiments.evaluate_attribution \
+  --collection "$pilot" --split train \
+  --diagnoses "$output/rule_evidence/train_diagnoses.jsonl"
+```
+
+Review citations and guidance in `train_diagnoses.jsonl` alongside the audit
+and attribution reports. The pilot reports contain evaluator-only pair links
+and applied fault locations. Use only the `*_regions.jsonl` exports as Analyst
+packets. Keep causal-origin labels unset until controlled correction verifies them.

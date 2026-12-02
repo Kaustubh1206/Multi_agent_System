@@ -143,7 +143,7 @@ class CollectorTests(unittest.TestCase):
         self.models["supervisor"].invoke.return_value = SupervisorOutput(
             next_agent="order", intent="order", order_topic="status",
         )
-        self.models["identity"].invoke.return_value = IdentityOutput()
+        self.models["identity"].invoke.side_effect = ValueError("Identity extraction failed.")
         self.models["order"].invoke.return_value = OrderOutput(topic="status")
         with TemporaryDirectory() as temporary:
             trace_dir = Path(temporary) / "traces"
@@ -157,6 +157,6 @@ class CollectorTests(unittest.TestCase):
             self.assertIn("Deterministic checks passed for 0/1", output.getvalue())
             path, = trace_dir.glob("V2-02-*.jsonl")
             rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual(rows[-1]["final_result"]["reason_code"], "order_status_found")
-        identity_lookup = next(row for row in rows if row.get("tool_name") == "identify_customer")
-        self.assertEqual(identity_lookup["tool_response"]["status"], "missing_information")
+        self.assertEqual(rows[-1]["final_result"]["reason_code"], "model_error")
+        extraction = next(row for row in rows if row["event_type"] == "model_call" and row["agent"] == "identity")
+        self.assertEqual(extraction["error"]["type"], "ValueError")

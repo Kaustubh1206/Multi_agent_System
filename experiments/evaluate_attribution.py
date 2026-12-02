@@ -18,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collection", required=True, help="Collection analyzed in Phase 10.")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="Manifest, graph and label root. Defaults to data/.")
-    parser.add_argument("--split", choices=("test", "validation"), default="test")
+    parser.add_argument("--split", choices=("test", "validation", "train"), default="test")
     parser.add_argument("--feature-set", choices=tuple(FEATURE_SETS), default="graph-aware")
     parser.add_argument("--diagnoses", type=Path, help="Phase 10 diagnosis JSONL. Defaults to the standard results path.")
     parser.add_argument("--labels", type=Path, help="Evaluator labels. Defaults to the collection manifest's label file.")

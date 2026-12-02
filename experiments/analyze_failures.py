@@ -18,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--collection", required=True, help="Collection analyzed in Phase 9.")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="Manifest and trace root. Defaults to data/.")
-    parser.add_argument("--split", choices=("test", "validation"), default="test")
+    parser.add_argument("--split", choices=("test", "validation", "train"), default="test")
     parser.add_argument("--feature-set", choices=tuple(FEATURE_SETS), default="graph-aware")
     parser.add_argument("--regions", type=Path, help="Phase 9 candidate JSONL. Defaults to the standard results path.")
     parser.add_argument("--execution-id", action="append", help="Analyze a single execution. Repeat to select several.")

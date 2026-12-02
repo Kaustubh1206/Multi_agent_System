@@ -18,10 +18,18 @@ TransitionRole = Literal[
     "introduced_failure", "consumed_incorrect_information", "propagated_failure", "executed_correctly", "visible_symptom",
 ]
 Confidence = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+SeedStrategy = Literal["threshold", "top_k_fallback", "abstain", "rule_assisted", "full_trace"]
 
 
 class ObservedTool(ToolAction, ToolFeedback):
     """One paired tool action and result from a Phase 9 packet."""
+
+
+class ObservedViolation(Record):
+    kind: Literal["tool_error", "action_state_mismatch"]
+    tool_event_id: Identifier
+    description: Text
+    evidence_paths: list[Identifier]
 
 
 class CandidateTransition(Record):
@@ -42,6 +50,23 @@ class CandidateTransition(Record):
     state_inputs: JsonObject
     state_changes: dict[str, FieldChange]
     order_change: OrderDelta | None
+    observed_violations: list[ObservedViolation] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_violation_references(self):
+        tools = {tool.event_id: (index, tool) for index, tool in enumerate(self.tools)}
+        for violation in self.observed_violations:
+            if violation.tool_event_id not in tools:
+                raise ValueError("Observed violation references a tool outside its transition.")
+            index, tool = tools[violation.tool_event_id]
+            if violation.kind == "tool_error":
+                valid = tool.error is not None and violation.evidence_paths == [f"/tools/{index}/error"]
+            else:
+                valid = (tool.name == "execute_order_action" and violation.evidence_paths == [f"/tools/{index}/response", "/order_change"]
+                         and tool.error is None and isinstance(tool.response, dict) and tool.response.get("status") == "completed")
+            if not valid:
+                raise ValueError("Observed violation paths disagree with the recorded tool.")
+        return self
 
 
 class DataDependency(Record):
@@ -65,7 +90,7 @@ class CandidateRegion(Record):
     trace_id: Identifier
     task_id: Identifier
     full_transition_count: PositiveInt
-    seed_strategy: Literal["threshold", "top_k_fallback", "abstain"]
+    seed_strategy: SeedStrategy
     seed_transition_ids: list[Identifier]
     nodes: list[CandidateTransition]
     edges: list[Annotated[DataDependency | ControlDependency, Field(discriminator="type")]]
@@ -84,6 +109,10 @@ class CandidateRegion(Record):
             raise ValueError("Threshold seeds must match the flagged nodes.")
         if self.seed_strategy == "top_k_fallback" and (not seeds or flagged):
             raise ValueError("Fallback requires seeds and no flagged nodes.")
+        if self.seed_strategy == "rule_assisted" and (not seeds or not flagged <= seeds):
+            raise ValueError("Rule-assisted selection must include all flagged transitions.")
+        if self.seed_strategy == "full_trace" and (len(seeds) != self.full_transition_count or seeds != nodes.keys()):
+            raise ValueError("Full-trace selection must include every observed transition.")
         if self.seed_strategy == "abstain" and (nodes or seeds):
             raise ValueError("Abstention requires an empty candidate region.")
         for edge in self.edges:
@@ -216,7 +245,7 @@ class AnalysisResult(Record):
     task_id: Identifier
     model: Identifier
     prompt_version: Literal[1, 2] = 2
-    seed_strategy: Literal["threshold", "top_k_fallback", "abstain"]
+    seed_strategy: SeedStrategy
     source: Literal["model", "empty_region", "invalid_model_output"]
     attempts: NonNegativeInt
     diagnosis: Diagnosis

@@ -34,8 +34,8 @@ def read_run(label, execution, events, task, target, dataset_version):
     first = min(nodes.values(), key=lambda event: event.step)
     finish = finishes[0]
     replies = sorted((event for event in events if isinstance(event, HumanResume)), key=lambda event: event.step)
-    messages = [message["content"] for message in first.state_before.get("messages", []) if message["role"] == "human"]
-    messages.extend(event.reply for event in replies)
+    initial = [message["content"] for message in first.state_before.get("messages", []) if message["role"] == "human"]
+    messages = [*initial, *(event.reply for event in replies)]
 
     calls = [event for event in events if isinstance(event, ToolCall)
              and (event.agent, event.tool_name) == (target.target_agent, target.target_tool)]
@@ -68,6 +68,8 @@ def read_run(label, execution, events, task, target, dataset_version):
             "fixture": dataset_version, "transaction_count": 0,
         },
         "scripted_turns_match": messages == task["messages"],
+        "scripted_prefix_matches": bool(initial) and messages == task["messages"][:len(messages)],
+        "turns_at_target": len(initial) + sum(event.step <= tool.step for event in replies) if tool else None,
         "target_event_id": tool.event_id if tool else None,
         "target_transition_id": transition_id(tool.invocation_id) if tool else None,
         "target_arguments": arguments,
@@ -84,7 +86,10 @@ def compare_pair(plan, clean_label, fault_label, clean, faulted):
     checks = {
         "independent_runs": clean["execution_id"] != faulted["execution_id"] and clean["trace_id"] != faulted["trace_id"],
         "fresh_fixtures": clean["fresh_fixture"] and faulted["fresh_fixture"],
-        "scripted_turns_match": clean["scripted_turns_match"] and faulted["scripted_turns_match"],
+        "scripted_turns_match": (
+            clean["scripted_turns_match"] and faulted["scripted_prefix_matches"] and clean["turns_at_target"] is not None
+            and clean["turns_at_target"] == faulted["turns_at_target"]
+        ),
         "target_arguments_match": clean["target_arguments"] is not None and clean["target_arguments"] == faulted["target_arguments"],
         "clean_succeeds": (
             clean_label.category == "clean_success" and clean_label.task_success is True and not clean_label.injection_applied
@@ -104,6 +109,11 @@ def compare_pair(plan, clean_label, fault_label, clean, faulted):
         checks["lookup_timeout_observed"] = (
             clean["tool_status"] == "found" and clean["tool_error_type"] is None
             and faulted["tool_error_type"] == "TimeoutError" and faulted["reason_code"] == "tool_error"
+        )
+    elif plan.fault.effect == "exception":
+        checks["identity_exception_observed"] = (
+            clean["tool_status"] == "ambiguous" and clean["tool_error_type"] is None
+            and faulted["tool_error_type"] == "RuntimeError" and faulted["reason_code"] == "tool_error"
         )
     elif plan.fault.effect == "skip_write":
         clean_order = clean["order"] or {}

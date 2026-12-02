@@ -177,6 +177,7 @@ class FaultInjectionTests(unittest.TestCase):
         self.assertTrue(label.task_success)
         self.assertFalse(label.injection_applied)
         self.assertEqual(label.target_calls_seen, 1)
+        self.models["identity"].invoke.side_effect = ValueError("Identity extraction failed.")
         natural = self.collect("V2-02")
         self.assertEqual(natural.category, "natural_failure")
         self.assertIsNone(natural.injected_fault_transition)

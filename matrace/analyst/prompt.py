@@ -28,8 +28,9 @@ items with transition and instruction. Include required rechecks or confirmation
 
 
 def citable_observations(node):
+    violations = node.get("observed_violations", [])
     for field in ("status", "route", "agent_result", "order_change", "error", "interrupts", "resumes"):
-        if node[field] not in (None, [], {}):
+        if node[field] not in (None, [], {}) or any(f"/{field}" in finding["evidence_paths"] for finding in violations):
             yield f"/{field}", node[field]
     for field in ("state_inputs", "state_changes"):
         for key, value in node[field].items():
@@ -43,6 +44,8 @@ def citable_observations(node):
         for field in ("structured_output", "error"):
             if decision[field] is not None:
                 yield f"/model_decisions/{index}/{field}", decision[field]
+    for index, violation in enumerate(violations):
+        yield f"/observed_violations/{index}", violation
 
 
 def prepare_prompt(packet, context):
@@ -59,7 +62,10 @@ def prepare_prompt(packet, context):
             if len(observed) > 400:
                 observed = observed[:400] + "…"
             citations[ref] = EvidenceReference(transition_id=node["transition_id"], path=path, observation=observed)
-        prompt_nodes.append({**node, "transition_id": alias, "evidence_refs": evidence_refs})
+        prompt_node = {**node, "transition_id": alias, "evidence_refs": evidence_refs}
+        if not prompt_node.get("observed_violations"):
+            prompt_node.pop("observed_violations", None)
+        prompt_nodes.append(prompt_node)
     edges = []
     for edge in packet["edges"]:
         aliased = {**edge, "source": aliases[edge["source"]], "target": aliases[edge["target"]]}

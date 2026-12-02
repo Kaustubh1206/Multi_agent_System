@@ -9,9 +9,11 @@ from pydantic import FiniteFloat
 from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import read_jsonl
 from matrace.dependency.builder import observed_dependency_graph
+from matrace.features.consistency import action_state_mismatch, as_object
 from matrace.features.dataset import ROW_METADATA, manifest_executions
 from matrace.features.extractor import AGENTS
 from matrace.tracing.schema import Identifier, Record
+from matrace.transitions.schema import TransitionUnit
 
 
 DEPENDENCY_TYPES = {"data", "control"}
@@ -107,15 +109,46 @@ def node_evidence(unit, score, roles, input_fields):
     }
 
 
-def build_candidate_region(graph, scores, *, fallback_top_k=1):
+def observed_violations(unit):
+    """Describe pilot signals with evidence paths in the observable candidate node."""
+    feedback = {result.event_id: result for result in unit.feedback.tools}
+    findings = []
+    for index, tool in enumerate(unit.action.tools):
+        result = feedback.get(tool.event_id)
+        if result is None:
+            continue
+        if result.error is not None:
+            findings.append({
+                "kind": "tool_error", "tool_event_id": tool.event_id,
+                "description": "The tool recorded an execution error.",
+                "evidence_paths": [f"/tools/{index}/error"],
+            })
+        receipt = as_object(result.response)
+        if (tool.name == "execute_order_action" and result.error is None and receipt.get("status") == "completed"
+                and action_state_mismatch(unit, as_object(tool.arguments.get("proposal")), receipt)):
+            findings.append({
+                "kind": "action_state_mismatch", "tool_event_id": tool.event_id,
+                "description": "The completed action receipt disagrees with the recorded state change.",
+                "evidence_paths": [f"/tools/{index}/response", "/order_change"],
+            })
+    return findings
+
+
+def build_candidate_region(graph, scores, *, fallback_top_k=1, rule_seeds=False, include_observed_violations=False,
+                           full_trace=False):
     """Expand flagged transitions by one hop and retain only data/control evidence."""
     if fallback_top_k < 0:
         raise ValueError("Fallback top-K must be nonnegative.")
     by_id = checked_scores(graph, scores)
     ranked = sorted(graph, key=lambda node: by_id[node].anomaly_score, reverse=True)
-    seeds = [node for node in ranked if by_id[node].anomaly_flag]
-    strategy = "threshold"
-    if not seeds:
+    findings = ({node: observed_violations(TransitionUnit.model_validate(graph.nodes[node])) for node in ranked}
+                if rule_seeds or include_observed_violations else {})
+    rule_targets = {node for node, violations in findings.items() if violations} if rule_seeds else set()
+    seeds = [node for node in ranked if by_id[node].anomaly_flag or node in rule_targets]
+    strategy = "rule_assisted" if rule_targets else "threshold"
+    if full_trace:
+        seeds, strategy = ranked, "full_trace"
+    elif not seeds:
         seeds = ranked[:fallback_top_k]
         strategy = "top_k_fallback" if seeds else "abstain"
 
@@ -141,7 +174,10 @@ def build_candidate_region(graph, scores, *, fallback_top_k=1):
     for node in region.nodes:
         roles = [role for role, ids in (("seed", seed_ids), ("predecessor", upstream), ("successor", downstream))
                  if node in ids]
-        nodes.append(node_evidence(graph.nodes[node], by_id[node], roles, input_fields[node]))
+        evidence = node_evidence(graph.nodes[node], by_id[node], roles, input_fields[node])
+        if include_observed_violations and findings[node]:
+            evidence["observed_violations"] = findings[node]
+        nodes.append(evidence)
     nodes.sort(key=lambda unit: order[unit["transition_id"]])
     return {
         "schema_version": 1,

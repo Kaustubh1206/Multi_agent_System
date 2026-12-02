@@ -1,4 +1,6 @@
 """Resolve the fictional customer identity."""
+import re
+
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..models import specialist_model
@@ -13,6 +15,11 @@ from .common import EMAIL, call_tool, failure, finish, invoke_structured
 identity_llm = specialist_model.with_structured_output(IdentityOutput).with_config(
     run_name="identity_extraction", metadata={"prompt_version": PROMPT_VERSION}
 )
+NAME_PART = r"[^\W\d_]+(?:['’-][^\W\d_]+)*"
+INTRODUCED_NAME = re.compile(
+    rf"(?:^|[.!?]\s+)my name is ({NAME_PART}(?:[ \t]+{NAME_PART}){{1,3}})(?=[.!?](?:\s|$)|$)",
+    re.IGNORECASE,
+)
 
 
 def identity_node(state: RetailState) -> dict:
@@ -24,6 +31,7 @@ def identity_node(state: RetailState) -> dict:
         inputs = human_messages[-1:] if state.get("pending_agent") == "identity" else human_messages
         email_message = next((message for message in reversed(inputs) if EMAIL.search(message.content)), None)
         email = EMAIL.search(email_message.content).group() if email_message else None
+        introduced = INTRODUCED_NAME.search(inputs[-1].content.strip()) if inputs and not email else None
         if email_message and EMAIL.fullmatch(email_message.content.strip(" <>")):
             identity = {"name": None, "email": email}
         else:
@@ -33,7 +41,7 @@ def identity_node(state: RetailState) -> dict:
             # Explicit email wins over omitted/mistyped model extraction. A model
             # name must occur in the input, and alongside that email if both exist.
             name_sources = [email_message] if email_message else inputs
-            name = lookup.name
+            name = introduced.group(1) if introduced else lookup.name
             if not name or not any(name.casefold() in message.content.casefold() for message in name_sources):
                 name = None
             identity = {"name": name, "email": email}

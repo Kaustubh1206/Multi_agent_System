@@ -10,6 +10,16 @@
     }
   },
   {
+    "task_id": "V2-02",
+    "fault": {
+      "fault_id": "identity-tool-exception",
+      "category": "F1",
+      "target_agent": "identity",
+      "target_tool": "identify_customer",
+      "effect": "exception"
+    }
+  },
+  {
     "task_id": "V2-21",
     "fault": {
       "fault_id": "missing-cancellation-write",
