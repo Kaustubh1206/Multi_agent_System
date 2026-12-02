@@ -6,7 +6,7 @@ import networkx as nx
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import ValidationError
 
-from .prompt import SYSTEM_PROMPT, prepare_prompt
+from .prompt import DEFAULT_PROMPT_VERSION, SYSTEM_PROMPTS, prepare_prompt
 from .schema import AnalysisResult, AttemptIssue, Diagnosis, DiagnosisDraft
 
 
@@ -97,10 +97,11 @@ def validation_issue(error, attempt, truncated):
     return AttemptIssue(attempt=attempt, kind="schema_validation", detail=detail)
 
 
-def analyze_region(region, context, model, *, model_name):
+def analyze_region(region, context, model, *, model_name, prompt_version=DEFAULT_PROMPT_VERSION):
+    base_prompt = SYSTEM_PROMPTS[prompt_version]
     metadata = {
         "execution_id": region.execution_id, "trace_id": region.trace_id, "task_id": region.task_id,
-        "seed_strategy": region.seed_strategy, "model": model_name,
+        "seed_strategy": region.seed_strategy, "model": model_name, "prompt_version": prompt_version,
     }
     if not region.nodes:
         return AnalysisResult(
@@ -110,7 +111,7 @@ def analyze_region(region, context, model, *, model_name):
 
     packet = region.model_dump(mode="json", exclude={"execution_id", "trace_id", "task_id", "schema_version"})
     content, nodes, citations = prepare_prompt(packet, context)
-    prompt = SYSTEM_PROMPT
+    prompt = base_prompt
     issues = []
     for attempt, output_format in enumerate((DiagnosisDraft.model_json_schema(), "json"), start=1):
         reply = model.invoke([SystemMessage(content=prompt), HumanMessage(content=content)], format=output_format, stream=False)
@@ -129,7 +130,7 @@ def analyze_region(region, context, model, *, model_name):
         else:
             return AnalysisResult(**metadata, source="model", attempts=attempt, diagnosis=diagnosis, attempt_issues=issues)
         issues.append(issue)
-        prompt = (f"{SYSTEM_PROMPT}\n\nPrevious attempt: {issue.detail} Return one compact JSON object. "
+        prompt = (f"{base_prompt}\n\nPrevious attempt: {issue.detail} Return one compact JSON object. "
                   "Use uncertain with a brief summary if the evidence does not support a diagnosis.")
 
     return AnalysisResult(

@@ -244,7 +244,7 @@ class AnalysisResult(Record):
     trace_id: Identifier
     task_id: Identifier
     model: Identifier
-    prompt_version: Literal[1, 2] = 2
+    prompt_version: Literal[1, 2, 3] = 2
     seed_strategy: SeedStrategy
     source: Literal["model", "empty_region", "invalid_model_output"]
     attempts: NonNegativeInt

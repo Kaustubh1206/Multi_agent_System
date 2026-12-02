@@ -10,6 +10,7 @@ from ollama import ResponseError
 from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts
 from matrace.analyst.diagnose import analyze_region
 from matrace.analyst.evidence import load_analysis_inputs
+from matrace.analyst.prompt import DEFAULT_PROMPT_VERSION, SYSTEM_PROMPTS
 from matrace.detection.dataset import load_collection
 from matrace.detection.isolation_forest import FEATURE_SETS
 
@@ -23,6 +24,8 @@ def main():
     parser.add_argument("--regions", type=Path, help="Phase 9 candidate JSONL. Defaults to the standard results path.")
     parser.add_argument("--execution-id", action="append", help="Analyze a single execution. Repeat to select several.")
     parser.add_argument("--model", default="qwen3:4b", help="Installed Ollama model name.")
+    parser.add_argument("--prompt-version", type=int, choices=tuple(SYSTEM_PROMPTS), default=DEFAULT_PROMPT_VERSION,
+                        help="Analyst prompt version. Defaults to the Phase 10 prompt (2).")
     parser.add_argument("--context-window", type=int, default=16384, help="Ollama context size in tokens.")
     parser.add_argument("--max-output-tokens", type=int, default=2048, help="Ollama response budget in tokens.")
     parser.add_argument("--output-dir", type=Path, help="Destination for the diagnosis JSONL.")
@@ -52,7 +55,7 @@ def main():
 
         def diagnoses():
             for region, context in inputs:
-                report = analyze_region(region, context, analyst, model_name=args.model)
+                report = analyze_region(region, context, analyst, model_name=args.model, prompt_version=args.prompt_version)
                 statuses[report.diagnosis.status] += 1
                 sources[report.source] += 1
                 print(f"{region.execution_id}: {report.diagnosis.status} ({report.source})", flush=True)

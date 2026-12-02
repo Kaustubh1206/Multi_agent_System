@@ -80,3 +80,28 @@ Review citations and guidance in `train_diagnoses.jsonl` alongside the audit
 and attribution reports. The pilot reports contain evaluator-only pair links
 and applied fault locations. Use only the `*_regions.jsonl` exports as Analyst
 packets. Keep causal-origin labels unset until controlled correction verifies them.
+
+## Compare the observed-failure prompt
+
+Prompt version 2 is the baseline. Use version 3 with the same six
+`rule_evidence` packets and the same installed `qwen3:4b` model. Version 3
+asks the Analyst to cite the observed failure location and state any unknown
+mechanism explicitly. It uses the existing report format and citation checks.
+
+```bash
+pilot=retail-v2-development-pairs-002
+output=results/development_pilot/$pilot
+uv run --frozen python -m experiments.analyze_failures \
+  --collection "$pilot" --split train --model qwen3:4b --prompt-version 3 \
+  --regions "$output/diagnostics/rule_evidence_regions.jsonl" \
+  --output-dir "$output/rule_evidence_prompt_v3" &&
+uv run --frozen python -m experiments.evaluate_attribution \
+  --collection "$pilot" --split train \
+  --diagnoses "$output/rule_evidence_prompt_v3/train_diagnoses.jsonl"
+```
+
+Compare the `rule_evidence` and `rule_evidence_prompt_v3` reports by execution
+ID. Review primary agent and step matches, the underlying citations, clean-run
+dispositions, and the specificity of recovery guidance. The `root_cause` field
+can describe the localized observable failure and its unknown mechanism.
+Causal-origin accuracy still requires independently verified labels.

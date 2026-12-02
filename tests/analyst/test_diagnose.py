@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from matrace.analyst.diagnose import analyze_region
 from matrace.analyst.evidence import load_analysis_inputs
+from matrace.analyst.prompt import SYSTEM_PROMPTS
 from matrace.analyst.schema import CandidateRegion, ObservedContext, ObservedOutcome
 from matrace.dependency.builder import build_dependency_graph
 from matrace.detection.dataset import load_collection
@@ -27,12 +28,12 @@ def example_region(*, flagged=True, fallback_top_k=1):
     ))
 
 
-def diagnose(region, model):
+def diagnose(region, model, **options):
     context = ObservedContext(
         customer_request="Check my order.",
         observed_outcome=ObservedOutcome(termination="completed", result={"status": "denied"}, error=None),
     )
-    return analyze_region(region, context, model, model_name="test-model")
+    return analyze_region(region, context, model, model_name="test-model", **options)
 
 
 def supported_draft():
@@ -55,6 +56,30 @@ def reply(draft):
 
 
 class AnalystTests(unittest.TestCase):
+    def test_prompt_experiment_keeps_the_observations_and_schema_fixed(self):
+        region = example_region()
+        baseline_model = Mock()
+        baseline_model.invoke.return_value = reply(supported_draft())
+        experiment_model = Mock()
+        draft = {key: value for key, value in supported_draft().items() if key != "cause"}
+        draft["summary"] = "The earliest observed failure is at the lookup. Its mechanism is unknown."
+        experiment_model.invoke.side_effect = [AIMessage(content="Invalid response"), reply(draft)]
+
+        baseline = diagnose(region, baseline_model)
+        experiment = diagnose(region, experiment_model, prompt_version=3)
+        first = baseline_model.invoke.call_args
+        second, retry = experiment_model.invoke.call_args_list
+        self.assertEqual((baseline.prompt_version, experiment.prompt_version, experiment.attempts), (2, 3, 2))
+        self.assertEqual(first.args[0][0].content, SYSTEM_PROMPTS[2])
+        self.assertEqual(second.args[0][0].content, SYSTEM_PROMPTS[3])
+        self.assertTrue(retry.args[0][0].content.startswith(SYSTEM_PROMPTS[3] + "\n\n"))
+        self.assertEqual(first.args[0][1].content, second.args[0][1].content)
+        self.assertEqual(second.args[0][1].content, retry.args[0][1].content)
+        self.assertEqual(first.kwargs, second.kwargs)
+        self.assertEqual(experiment.diagnosis.failure_transition_id, baseline.diagnosis.failure_transition_id)
+        self.assertEqual(experiment.diagnosis.evidence, baseline.diagnosis.evidence)
+        self.assertEqual(experiment.diagnosis.guidance, baseline.diagnosis.guidance)
+
     def test_can_attribute_an_upstream_lower_scoring_agent_and_its_effects(self):
         model = Mock()
         model.invoke.return_value = reply(supported_draft())
