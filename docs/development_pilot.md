@@ -49,7 +49,8 @@ uv run --frozen python -m experiments.audit_development_pilot \
 ```
 
 The `diagnostics/` directory under the pilot results contains `diagnostic_audit.json`
-and four observable packet exports.
+and four observable packet exports. Use the saved packets for Analyst runs.
+For another audit, give `--output-dir` a new destination.
 
 | Export | Selection and content |
 |---|---|

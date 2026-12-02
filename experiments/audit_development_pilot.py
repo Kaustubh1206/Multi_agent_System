@@ -80,8 +80,14 @@ def main():
     parser.add_argument("--split", choices=("train", "validation"), default="train")
     parser.add_argument("--output-dir", type=Path, help="New directory for the audit and Analyst packets.")
     args = parser.parse_args()
+    output = args.output_dir or ROOT / "results" / "development_pilot" / args.collection / "diagnostics"
+    destination = output / "diagnostic_audit.json"
+    packet_paths = {name: output / f"{name}_regions.jsonl" for name in VARIANTS}
     try:
         collection, manifest = load_collection(args.data_dir, args.collection)
+        if any(path.exists() or path.is_symlink() for path in (destination, *packet_paths.values())):
+            raise FileExistsError(output)
+
         pilot = evaluate_pilot(args.data_dir, args.collection)
         detector = load_detector(args.detector)
         if detector.dataset_version != collection.dataset_version:
@@ -90,18 +96,18 @@ def main():
         graphs = load_region_graphs(collection, args.data_dir, args.split)
         packets, summaries = build_diagnostics(graphs, detector.score_transitions(rows), pilot["pairs"])
 
-        output = args.output_dir or ROOT / "results" / "development_pilot" / args.collection / "diagnostics"
         output.mkdir(parents=True, exist_ok=True)
         report = {
             "schema_version": 1, "collection": args.collection, "collection_source": manifest.get("source"), "split": args.split,
             "detector": str(args.detector), "detector_collection": detector.collection, "threshold": detector.threshold,
             "feature_set": detector.feature_set, "pairs_verified": pilot["pairs_verified"], "runs": summaries,
         }
-        destination = output / "diagnostic_audit.json"
         publish_artifacts([
             (destination, [json.dumps(report, indent=2, allow_nan=False)]),
-            *((output / f"{name}_regions.jsonl", rows) for name, rows in packets.items()),
+            *((packet_paths[name], rows) for name, rows in packets.items()),
         ])
+    except FileExistsError:
+        parser.error(f"Audit outputs already exist in {output}. Use the saved packets or choose a new --output-dir to rerun.")
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     print(f"Audited {len(summaries)} paired runs on the {args.split} split. Verified pairs: {pilot['pairs_verified']}.")
