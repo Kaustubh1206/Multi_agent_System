@@ -1,9 +1,12 @@
 """Build the graph's nested runtime view from the canonical retail records."""
 
-from .utils.file_utils import DATABASE_DIR, read_json, records_by_id
+from .paths import resolve_dataset_paths
+from .utils.file_utils import read_json, records_by_id
 
 
-def load_fixture(database_dir=DATABASE_DIR):
+def load_fixture(database_dir=None):
+    if database_dir is None:
+        database_dir = resolve_dataset_paths().database
     fixture = read_json(database_dir / "customers.json")
     customers = records_by_id(fixture["customers"], "customer_id")
     products = records_by_id(read_json(database_dir / "products.json"), "product_id")

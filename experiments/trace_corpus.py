@@ -7,20 +7,12 @@ from datetime import datetime, timezone
 
 import networkx as nx
 
-from dataset.utils.file_utils import DATABASE_FILES, DATA_DIR, ROOT, publish_artifacts, read_json
+from dataset.paths import collection_paths as collection_paths
+from dataset.paths import resolve_dataset_paths
+from dataset.utils.file_utils import ROOT, publish_artifacts, read_json
 from matrace.dependency import build_dependency_graph
 from matrace.tracing.schema import ExecutionStarted, NodeInvocation, ToolCall
 from matrace.transitions.builder import build_transitions, read_trace
-
-
-def collection_paths(data_dir, name):
-    return {
-        "traces": data_dir / "traces" / "collections" / name,
-        "labels": data_dir / "ground_truth" / "execution_labels" / f"{name}.jsonl",
-        "transitions": data_dir / "transitions" / "collections" / f"{name}.jsonl",
-        "graphs": data_dir / "graphs" / "collections" / f"{name}.jsonl",
-        "manifest": data_dir / "manifests" / "collections" / f"{name}.json",
-    }
 
 
 def scenario_splits(tasks, seed):
@@ -67,11 +59,10 @@ def linked_executions(labels, traces, cases):
     return by_id
 
 
-def manifest_metadata():
-    dataset_path = DATA_DIR / "manifests" / "dataset_manifest.json"
-    dataset = read_json(dataset_path)
-    reference_paths = (dataset_path, DATA_DIR / dataset["tasks_file"], DATA_DIR / dataset["outcomes_file"],
-                       *(DATA_DIR / "database" / name for name in DATABASE_FILES))
+def manifest_metadata(dataset_paths=None):
+    dataset_paths = dataset_paths or resolve_dataset_paths()
+    dataset = read_json(dataset_paths.manifest)
+    reference_paths = dataset_paths.reference_files(dataset)
     try:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip())
@@ -83,7 +74,7 @@ def manifest_metadata():
         "dataset_version": dataset["dataset_version"],
         "policy_version": dataset["policy_version"],
         "evaluation_date": dataset["evaluation_date"],
-        "reference_files_sha256": {str(path.relative_to(DATA_DIR)): hashlib.sha256(path.read_bytes()).hexdigest()
+        "reference_files_sha256": {str(path.relative_to(dataset_paths.root)): hashlib.sha256(path.read_bytes()).hexdigest()
                                    for path in reference_paths},
         "collection_tool_revision": revision,
         "working_tree_dirty": dirty,

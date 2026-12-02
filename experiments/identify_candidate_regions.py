@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts
 from evaluation.detection import load_evidence
 from evaluation.regions import evaluate_regions
@@ -41,7 +42,8 @@ def main():
         regions_path = output / f"{args.split}_regions.jsonl"
         artifacts = [(regions_path, (json.dumps(region, ensure_ascii=False, allow_nan=False) for region in regions))]
         if args.evaluate:
-            evidence = load_evidence(args.labels or args.data_dir / manifest["labels_file"], regions)
+            labels_path = args.labels or collection_artifact_path(args.data_dir, collection, manifest["labels_file"], "labels")
+            evidence = load_evidence(labels_path, regions)
             metrics = evaluate_regions(regions, graphs, evidence)
             report = {
                 "schema_version": 1, "collection": collection.collection, "split": args.split,

@@ -83,7 +83,8 @@ def main():
     paths = collection_paths(data_dir, args.collection)
     splits = scenario_splits(cases, args.split_seed)
     try:
-        if existing := next((path for path in paths.values() if path.exists()), None):
+        versioned_manifest = collection_paths(data_dir, args.collection, schema_version=2)["manifest"]
+        if existing := next((path for path in (*paths.values(), versioned_manifest) if path.exists()), None):
             raise ValueError(f"Collection path already exists: {existing}")
         if importing:
             source_traces = index_traces(args.from_traces)

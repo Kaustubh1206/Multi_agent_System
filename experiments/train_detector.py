@@ -3,9 +3,10 @@
 import argparse
 from pathlib import Path
 
+from dataset.paths import collection_artifact_path, split_feature_paths
 from dataset.utils.file_utils import DATA_DIR, ROOT
 from evaluation.detection import load_evidence, verified_clean_rows
-from matrace.detection.dataset import feature_directory, load_collection, load_split_features
+from matrace.detection.dataset import load_collection, load_split_features
 from matrace.detection.isolation_forest import FEATURE_SETS, fit_detector, save_detector
 
 
@@ -24,10 +25,11 @@ def main():
         destination = model_dir / "detector.joblib"
         if destination.exists():
             raise FileExistsError(f"Detector already exists: {destination}")
-        directory = feature_directory(args.data_dir, args.collection, args.features_dir)
-        train = load_split_features(collection, directory, "train")
-        validation = load_split_features(collection, directory, "validation")
-        evidence = load_evidence(args.data_dir / manifest["labels_file"], train + validation)
+        schema_dir, directory = split_feature_paths(args.data_dir, collection, args.features_dir)
+        train = load_split_features(collection, directory, "train", schema_dir=schema_dir)
+        validation = load_split_features(collection, directory, "validation", schema_dir=schema_dir)
+        labels_path = collection_artifact_path(args.data_dir, collection, manifest["labels_file"], "labels")
+        evidence = load_evidence(labels_path, train + validation)
         detector = fit_detector(
             verified_clean_rows(train, evidence), verified_clean_rows(validation, evidence),
             collection=collection.collection, dataset_version=collection.dataset_version,

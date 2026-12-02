@@ -6,6 +6,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from dataset.fixture import load_fixture
+from dataset.paths import resolve_dataset_paths
 from dataset.utils.file_utils import DATABASE_DIR, DATA_DIR, read_json
 
 
@@ -16,7 +17,7 @@ DATA = DATABASE_DIR
 def load_customers():
     if DATA == SIMPLE_DATA:
         return read_json(DATA / "customers.json")
-    return load_fixture(DATA)
+    return load_fixture(None if DATA == DATABASE_DIR else DATA)
 
 
 def load_database():
@@ -27,7 +28,8 @@ def load_database():
     date.fromisoformat(database["evaluation_date"])
     version = database.get("policy_version", "simple-retail-v1")
     if version == "retail-v2.0":
-        policy = read_json(DATA / "policies.json")
+        policy_path = resolve_dataset_paths().policy if DATA == DATABASE_DIR else DATA / "policies.json"
+        policy = read_json(policy_path)
         if policy["version"] != version:
             raise ValueError("Policy document and dataset versions differ")
         database["policy_sections"] = policy["sections"]

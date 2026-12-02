@@ -16,6 +16,8 @@ __pycache__/
 /data/graphs/collections/
 /data/manifests/collections/
 /data/features/
+/data/executions/
+/data/processed/
 /models/anomaly_detection/
 /results/anomaly_detection/
 /results/candidate_regions/

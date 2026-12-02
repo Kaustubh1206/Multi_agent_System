@@ -1,26 +1,19 @@
 """Read observable Phase 7 CSVs and their collection metadata."""
 
-import re
-
+from dataset.paths import resolve_collection_manifest
 from dataset.utils.file_utils import read_json
 from matrace.features.dataset import Collection, group_feature_rows, load_feature_schema, manifest_executions, read_feature_csv
 
 
 def load_collection(data_dir, name):
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
-        raise ValueError("Collection name must use letters, digits, hyphens, or underscores.")
-    manifest = read_json(data_dir / "manifests" / "collections" / f"{name}.json")
+    path, schema_version = resolve_collection_manifest(data_dir, name)
+    manifest = read_json(path)
     collection = Collection.model_validate(manifest)
     if collection.collection != name:
         raise ValueError("Manifest collection name disagrees with --collection.")
+    if collection.schema_version != schema_version:
+        raise ValueError(f"Collection manifest schema version does not match its layout: {path}")
     return collection, manifest
-
-
-def feature_directory(data_dir, collection, explicit):
-    if explicit is not None:
-        return explicit
-    base = data_dir / "features" / collection
-    return base / "master" if (base / "master" / "schema.json").is_file() else base
 
 
 def frozen_model_collection(data_dir, collection, manifest, split):
@@ -52,8 +45,8 @@ def frozen_model_collection(data_dir, collection, manifest, split):
     return base.collection
 
 
-def load_split_features(collection, directory, split):
-    schema = load_feature_schema(directory, collection.collection)
+def load_split_features(collection, directory, split, *, schema_dir=None):
+    schema = load_feature_schema(schema_dir or directory, collection.collection)
     if schema["dataset_version"] != collection.dataset_version:
         raise ValueError("Saved features and collection manifest use different dataset versions.")
     path = directory / f"{split}.csv"

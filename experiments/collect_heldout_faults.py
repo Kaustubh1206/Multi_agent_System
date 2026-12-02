@@ -8,6 +8,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import DATA_DIR, ROOT, read_jsonl, records_by_id
 from evaluation.deepeval.dataset import ACTION_TASKS, PHASE2_TASKS, TASKS
 from evaluation.deepeval.runner import preflight
@@ -35,13 +36,14 @@ def plan_heldout_runs(plans, base, cases):
         raise ValueError("Held-out faults require scenarios already assigned to test: " + ", ".join(sorted(invalid)))
 
 
-def recorded_controls(plans, manifest, data_dir, cases):
+def recorded_controls(plans, collection, manifest, data_dir, cases):
     task_ids = {plan.task_id for plan in plans}
     executions = records_by_id(manifest["executions"], "execution_id")
     labels = []
     traces = {}
     tool_counts = {}
-    for raw in read_jsonl(data_dir / manifest["labels_file"]):
+    labels_path = collection_artifact_path(data_dir, collection, manifest["labels_file"], "labels")
+    for raw in read_jsonl(labels_path):
         execution_id = raw["execution_id"]
         run = executions.get(execution_id)
         if run is None or run["task_id"] not in task_ids or run["split"] != "test" or not run["transition_count"]:
@@ -51,7 +53,7 @@ def recorded_controls(plans, manifest, data_dir, cases):
         label = ExecutionLabel.model_validate(raw)
         if (label.task_id, label.trace_id) != (run["task_id"], run["trace_id"]):
             raise ValueError(f"Original control trace and label disagree for execution {execution_id}")
-        path = data_dir / run["trace_file"]
+        path = collection_artifact_path(data_dir, collection, run["trace_file"], "traces")
         events = list(read_trace(path))
         identity = (label.trace_id, label.execution_id, label.task_id)
         if not events or any((event.trace_id, event.execution_id, event.task_id) != identity for event in events):
@@ -90,7 +92,8 @@ def main():
         if args.repeats < 1:
             raise ValueError("--repeats must be positive.")
         paths = collection_paths(data_dir, args.collection)
-        if existing := next((path for path in paths.values() if path.exists()), None):
+        versioned_manifest = collection_paths(data_dir, args.collection, schema_version=2)["manifest"]
+        if existing := next((path for path in (*paths.values(), versioned_manifest) if path.exists()), None):
             raise ValueError(f"Collection path already exists: {existing}")
         base, manifest = load_collection(data_dir, args.base_collection)
         if manifest.get("heldout_from"):
@@ -98,7 +101,7 @@ def main():
         cases = {task["id"]: task for task in TASKS + ACTION_TASKS + PHASE2_TASKS}
         plans = TypeAdapter(list[FaultPlan]).validate_json(args.fault_plan.read_bytes())
         plan_heldout_runs(plans, base, cases)
-        controls, source_traces, baselines = recorded_controls(plans, manifest, data_dir, cases)
+        controls, source_traces, baselines = recorded_controls(plans, base, manifest, data_dir, cases)
         metadata = manifest_metadata()
         reference_hashes = manifest.get("reference_files_sha256")
         if base.dataset_version != metadata["dataset_version"] or (

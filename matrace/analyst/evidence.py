@@ -1,7 +1,8 @@
 """Load the analyst's observable inputs from Phase 9 packets and local traces."""
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import read_jsonl, records_by_id
-from matrace.features.dataset import manifest_executions, observable_path
+from matrace.features.dataset import manifest_executions
 from matrace.tracing.schema import ExecutionFinished, NodeInvocation
 from matrace.transitions.builder import read_trace, transition_id
 
@@ -49,6 +50,6 @@ def load_analysis_inputs(path, collection, data_dir, split, execution_ids):
             run.trace_id, run.task_id, run.transition_count,
         ) or run.trace_file is None:
             raise ValueError(f"Candidate region and trace manifest disagree for {key}.")
-        trace_path = observable_path(data_dir.resolve(), run.trace_file, "traces")
+        trace_path = collection_artifact_path(data_dir, collection, run.trace_file, "traces")
         inputs.append((region, read_observed_context(trace_path, region)))
     return inputs

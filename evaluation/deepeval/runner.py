@@ -11,7 +11,8 @@ from uuid import uuid4
 from .model import build_judge, eval_model, ollama_url
 from .dataset import ACTION_TASKS, PHASE2_TASKS, SKIPPED_TASKS, SUITE, TASKS, golden
 from dataset.fixture import load_fixture
-from dataset.utils.file_utils import DATABASE_DIR, DATABASE_FILES, DATA_DIR, read_json
+from dataset.paths import resolve_dataset_paths
+from dataset.utils.file_utils import read_json
 from evaluation.deterministic.checks import check_outcome, runtime_outcome
 from evaluation.metrics import METRIC_CHOICES, NAMES, PLAN_METRICS, build_metrics
 from matrace.tracing.collector import TraceRecorder
@@ -84,13 +85,11 @@ def run_mas(task, graph_factory=None, *, trace=None, capture_runtime=False):
     command = {"messages": [HumanMessage(content=messages[0])]}
     if task["context"]["customer_id"]:
         command["verified_user_id"] = task["context"]["customer_id"]
-    scenario_manifest = DATA_DIR / "manifests" / "dataset_manifest.json"
-    manifest = read_json(scenario_manifest)
-    paths = [*(DATABASE_DIR / name for name in DATABASE_FILES), scenario_manifest,
-             DATA_DIR / manifest["tasks_file"], DATA_DIR / manifest["outcomes_file"]]
-    sources = {path: path.read_bytes() for path in paths}
-    fixture = load_fixture()
-    policy_sections = json.loads(sources[DATABASE_DIR / "policies.json"])["sections"]
+    dataset_paths = resolve_dataset_paths()
+    manifest = read_json(dataset_paths.manifest)
+    sources = {path: path.read_bytes() for path in dataset_paths.reference_files(manifest)}
+    fixture = load_fixture(dataset_paths.database)
+    policy_sections = json.loads(sources[dataset_paths.policy])["sections"]
     if fixture["dataset_version"] != task["fixture"]:
         raise ValueError(f"{task['id']} requires fixture {task['fixture']}")
     children = []

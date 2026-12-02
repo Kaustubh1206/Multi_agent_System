@@ -3,6 +3,7 @@ import re
 
 from dataset.ground_truth.expected_outcomes import expected_database, order_records, posted_total
 from dataset.ground_truth.reference_rules import reference_return_outcome
+from dataset.paths import resolve_dataset_paths
 from dataset.scenarios import load_scenario_suite
 from dataset.schemas.policy import RetailPolicies
 from dataset.schemas.scenario import DatabaseChange, PilotPlan, ScenarioSuite
@@ -106,12 +107,12 @@ def validate_pilot_case(case, raw_fixture, policy_sections, orders, today):
 
 def validate_pilot(data_dir=DATA_DIR, policy_doc=None):
     """Validate the source fixture, baseline references, and ten pilot outcomes."""
-    database_dir = data_dir / "database"
-    raw_fixture, fixture = validate_database(database_dir)
-    policies = RetailPolicies.model_validate(read_json(database_dir / "policies.json"))
-    suite = ScenarioSuite.model_validate(load_scenario_suite(data_dir))
-    plan = PilotPlan.model_validate(read_json(data_dir / "scenarios" / "pilot.json"))
-    manifest = read_json(data_dir / "fixtures" / "fixture_manifest.json")
+    paths = resolve_dataset_paths(data_dir)
+    raw_fixture, fixture = validate_database(paths.database)
+    policies = RetailPolicies.model_validate(read_json(paths.policy))
+    suite = ScenarioSuite.model_validate(load_scenario_suite(paths.root))
+    plan = PilotPlan.model_validate(read_json(paths.root / "scenarios" / "pilot.json"))
+    manifest = read_json(paths.root / "fixtures" / "fixture_manifest.json")
     require(manifest["active_fixture"] == fixture.dataset_version, "fixture manifest", "active fixture differs")
     entry = manifest["fixtures"][fixture.dataset_version]
     require(entry["reference_date"] == fixture.evaluation_date.isoformat()

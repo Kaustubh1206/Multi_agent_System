@@ -4,9 +4,10 @@ import argparse
 import json
 from pathlib import Path
 
+from dataset.paths import collection_artifact_path, split_feature_paths
 from dataset.utils.file_utils import DATA_DIR, ROOT, csv_text_lines, publish_artifacts
 from evaluation.detection import evaluate_scores, load_evidence
-from matrace.detection.dataset import feature_directory, frozen_model_collection, load_collection, load_split_features
+from matrace.detection.dataset import frozen_model_collection, load_collection, load_split_features
 from matrace.detection.isolation_forest import FEATURE_SETS, load_detector
 from matrace.features.dataset import ROW_METADATA
 
@@ -29,8 +30,8 @@ def main():
         detector = load_detector(model_dir / "detector.joblib")
         if (detector.collection, detector.dataset_version) != (model_collection, collection.dataset_version):
             raise ValueError("Detector and feature collection do not match.")
-        directory = feature_directory(args.data_dir, args.collection, args.features_dir)
-        rows = load_split_features(collection, directory, args.split)
+        schema_dir, directory = split_feature_paths(args.data_dir, collection, args.features_dir)
+        rows = load_split_features(collection, directory, args.split, schema_dir=schema_dir)
         scores = detector.score_transitions(rows)
 
         metadata = (*ROW_METADATA, "agent", "anomaly_score", "anomaly_flag")
@@ -42,7 +43,8 @@ def main():
         )
         artifacts = [(score_path, score_lines)]
         if not args.score_only:
-            evidence = load_evidence(args.data_dir / manifest["labels_file"], scores)
+            labels_path = collection_artifact_path(args.data_dir, collection, manifest["labels_file"], "labels")
+            evidence = load_evidence(labels_path, scores)
             metrics = evaluate_scores(scores, evidence)
             report = {
                 **detector.metadata(), "evaluation_collection": collection.collection,

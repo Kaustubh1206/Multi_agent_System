@@ -9,12 +9,13 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dataset.utils.file_utils import DATA_DIR
-from matrace.features.dataset import Collection, export_collection, export_existing_csv, export_master, export_master_splits
+from matrace.detection.dataset import load_collection
+from matrace.features.dataset import export_collection, export_existing_csv, export_master, export_master_splits
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--collection", required=True, help="Collection name from data/manifests/collections.")
+    parser.add_argument("--collection", required=True, help="Name of a recorded execution collection.")
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="Artifact root. Defaults to data/.")
     parser.add_argument("--output-dir", type=Path, help="Feature output. Defaults to data/features/COLLECTION.")
     parser.add_argument("--from-jsonl", action="store_true", help="Reuse an existing split JSONL feature export.")
@@ -27,15 +28,12 @@ def main():
     if args.split_master and args.from_jsonl:
         parser.error("--split-master takes the master CSV as input.")
     data_dir = args.data_dir.resolve()
-    manifest_path = data_dir / "manifests" / "collections" / f"{args.collection}.json"
     output = args.output_dir or data_dir / "features" / args.collection
     try:
         if args.from_jsonl and not args.master:
             schema = export_existing_csv(output, args.collection)
         else:
-            collection = Collection.model_validate_json(manifest_path.read_bytes())
-            if collection.collection != args.collection:
-                raise ValueError("Manifest collection name disagrees with --collection")
+            collection, _ = load_collection(data_dir, args.collection)
             if args.master:
                 schema = export_master(collection, data_dir, output, from_jsonl=args.from_jsonl)
             elif args.split_master:

@@ -6,9 +6,10 @@ from collections import defaultdict
 import networkx as nx
 from pydantic import FiniteFloat
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import read_jsonl
 from matrace.dependency.builder import observed_dependency_graph
-from matrace.features.dataset import ROW_METADATA, manifest_executions, observable_path
+from matrace.features.dataset import ROW_METADATA, manifest_executions
 from matrace.features.extractor import AGENTS
 from matrace.tracing.schema import Identifier, Record
 
@@ -46,7 +47,7 @@ def load_region_graphs(collection, data_dir, split):
         if run.split == split and run.transition_count:
             if run.graph_file is None:
                 raise ValueError(f"Missing graph file in manifest for execution {key}")
-            expected[key] = observable_path(data_dir.resolve(), run.graph_file, "graphs")
+            expected[key] = collection_artifact_path(data_dir, collection, run.graph_file, "graphs")
 
     graphs = {}
     for path in sorted(set(expected.values())):

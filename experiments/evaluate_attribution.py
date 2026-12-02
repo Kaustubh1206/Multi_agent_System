@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts, read_jsonl
 from evaluation.attribution import DISPOSITIONS, evaluate_attribution
 from evaluation.detection import load_evidence
@@ -28,7 +29,7 @@ def main():
         diagnoses_path = args.diagnoses or (
             ROOT / "results" / "analyst" / args.collection / args.feature_set / f"{args.split}_diagnoses.jsonl"
         )
-        labels_path = args.labels or args.data_dir / manifest["labels_file"]
+        labels_path = args.labels or collection_artifact_path(args.data_dir, collection, manifest["labels_file"], "labels")
         reports = [AnalysisResult.model_validate(row) for row in read_jsonl(diagnoses_path)]
         graphs = load_region_graphs(collection, args.data_dir, args.split)
         evidence = load_evidence(labels_path, [

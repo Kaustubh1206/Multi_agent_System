@@ -10,6 +10,7 @@ from typing import Literal
 import networkx as nx
 from pydantic import BaseModel, NonNegativeInt
 
+from dataset.paths import collection_artifact_path
 from dataset.utils.file_utils import csv_text_lines, publish_artifacts, read_json, read_jsonl
 from matrace.dependency.builder import build_dependency_graph, read_transition_units
 from matrace.tracing.schema import Identifier
@@ -34,18 +35,11 @@ class Execution(BaseModel):
 
 
 class Collection(BaseModel):
-    schema_version: Literal[1]
+    schema_version: Literal[1, 2]
     collection: Identifier
     dataset_version: Identifier
     task_splits: dict[Identifier, Split]
     executions: list[Execution]
-
-
-def observable_path(data_dir, filename, directory):
-    path = (data_dir / filename).resolve()
-    if not path.is_relative_to(data_dir / directory) or path.suffix != ".jsonl":
-        raise ValueError(f"Expected a {directory} JSONL path under {data_dir / directory}: {filename}")
-    return path
 
 
 def manifest_executions(collection):
@@ -63,7 +57,6 @@ def manifest_executions(collection):
 
 def collection_artifacts(collection, data_dir):
     """Index the manifest's observable inputs and check the task-level split."""
-    data_dir = data_dir.resolve()
     paths = {}
     for execution_id, execution in manifest_executions(collection).items():
         if execution.transition_count == 0 and execution.transitions_file is None and execution.graph_file is None:
@@ -71,8 +64,8 @@ def collection_artifacts(collection, data_dir):
         if not execution.transition_count or execution.transitions_file is None or execution.graph_file is None:
             raise ValueError(f"Missing or inconsistent observable artifacts for {execution_id}")
         paths[execution_id] = (
-            observable_path(data_dir, execution.transitions_file, "transitions"),
-            observable_path(data_dir, execution.graph_file, "graphs"),
+            collection_artifact_path(data_dir, collection, execution.transitions_file, "transitions"),
+            collection_artifact_path(data_dir, collection, execution.graph_file, "graphs"),
         )
     return paths
 

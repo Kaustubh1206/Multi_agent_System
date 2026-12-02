@@ -32,6 +32,28 @@ split seed. Runs of the same scenario, including clean and faulted repeats,
 share a split. Keep the catalog version and split seed consistent across
 batches that you intend to combine. Generated collections are stored locally.
 
+### Collection layout compatibility
+
+The collectors write the legacy layout above with collection manifest schema
+version `1`. Readers also accept schema version `2` under
+`data/executions/NAME/collection_manifest.json`. A collection name can appear in
+one layout per data root. Both schemas store artifact references relative to
+`--data-dir`.
+
+Schema version `2` resolves traces under `executions/NAME/raw_traces/`, labels
+under `executions/NAME/ground_truth/`, and derived Transition Units and graphs
+under `processed/NAME/transition_units/` and `processed/NAME/dependency_graphs/`.
+When present, its processed feature schema is `processed/NAME/features/schema.json`
+and its split CSVs live under `processed/NAME/ml_datasets/`. Feature export
+commands continue to use their existing default destination and `--output-dir`.
+
+Dataset readers prefer the active legacy fixture and can read a copy under
+`data/dataset/retail-v2.0/` with the same internal paths. A named version can be
+selected with `resolve_dataset_paths(data_dir, version=...)` or
+`load_scenario_suite(data_dir, version=...)`. A dataset with `dataset_manifest.json`
+at its root uses `policies/policies.json`. Historical reference hashes retain
+their names relative to the archived dataset root.
+
 The evaluator records clean successes, natural failures, fault-injected
 successes, and fault-injected failures as separate categories. Missed targets
 and execution errors stay in the label file for audit. An execution error
