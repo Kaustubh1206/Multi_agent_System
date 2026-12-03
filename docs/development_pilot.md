@@ -122,3 +122,19 @@ records the check setting and any rejected claims in `attempt_issues`.
 Other diagnosis categories use the existing citation checks. Evaluate the new
 `train_diagnoses.jsonl` with `experiments.evaluate_attribution`, then compare
 both clean-run dispositions and injected agent and step matches with v3.
+
+### Test a citation-only retry
+
+Add `--citation-only-retry` alongside `--require-direct-evidence` and write
+to a new directory such as `rule_evidence_prompt_v3_citation_retry`. On a
+direct evidence validation error, the Analyst gets a citation-only retry if
+the selected transition contains the required citable observations. Its
+response can replace the primary evidence list, and the diagnosis is
+validated again. If the selected transition lacks supporting evidence, the
+Analyst can still reconsider the entire diagnosis with the standard retry.
+
+The report marks the variant with `citation_only_retry` and records
+`retry_strategy: citation_only` on attempts that trigger the narrower retry.
+Compare the new report with `rule_evidence_prompt_v3_direct`. Check whether
+the faulted cancellation's citations cover the receipt and recorded order
+change, and compare the clean-run dispositions and verified injection matches.

@@ -64,12 +64,13 @@ def pilot_region(task_id, *, faulted):
     return CandidateRegion.model_validate(build_candidate_region(graph, example_scores(graph), full_trace=True))
 
 
-def cite_final_step(messages, category, paths):
+def cite_final_step(messages, category, paths, **fields):
     node = json.loads(messages[-1].content)["candidate_region"]["nodes"][-1]
     aliases = {path: alias for alias, path in node["evidence_refs"].items()}
     return reply({
         "status": "diagnosed", "summary": "An observed failure at the final transition.",
         "origin": node["transition_id"], "category": category, "evidence": [aliases[path] for path in paths],
+        **fields,
     })
 
 
@@ -156,6 +157,78 @@ class AnalystTests(unittest.TestCase):
                 report = diagnose(region, model, prompt_version=3, require_direct_evidence=True)
                 self.assertEqual(report.source, "invalid_model_output")
                 self.assertEqual(report.diagnosis.status, "uncertain")
+
+    def test_citation_only_retry_repairs_references_and_preserves_the_diagnosis(self):
+        region = pilot_region("V2-21", faulted=True)
+        model = Mock()
+
+        def incomplete_draft(messages, **_):
+            return cite_final_step(
+                messages, "incorrect_action_execution", ["/status", "/order_change"],
+                cause="The receipt and recorded order state disagree.", confidence=0.75,
+            )
+
+        model.invoke.side_effect = incomplete_draft
+        baseline = diagnose(region, model, prompt_version=3)
+        baseline_call = model.invoke.call_args
+        model.reset_mock()
+
+        def repair(messages, **_):
+            if model.invoke.call_count == 1:
+                return incomplete_draft(messages)
+            node = json.loads(messages[-1].content)["candidate_region"]["nodes"][-1]
+            action_index = next(index for index, tool in enumerate(node["tools"]) if tool["name"] == "execute_order_action")
+            aliases = {path: alias for alias, path in node["evidence_refs"].items()}
+            return reply({"evidence": [aliases[f"/tools/{action_index}/response"], aliases["/order_change"]]})
+
+        model.invoke.side_effect = repair
+        report = diagnose(region, model, prompt_version=3, require_direct_evidence=True, citation_only_retry=True)
+        first, retry = model.invoke.call_args_list
+        self.assertEqual(first, baseline_call)
+        self.assertEqual(first.args[0][1].content, retry.args[0][1].content)
+        self.assertEqual(retry.kwargs["format"]["required"], ["evidence"])
+        self.assertEqual(set(retry.kwargs["format"]["properties"]), {"evidence"})
+        self.assertEqual((report.source, report.attempts), ("model", 2))
+        self.assertTrue(report.citation_only_retry)
+        self.assertEqual(report.attempt_issues[0].retry_strategy, "citation_only")
+        self.assertIn(report.attempt_issues[0].detail, retry.args[0][0].content)
+        self.assertEqual(report.diagnosis.model_dump(exclude={"evidence"}), baseline.diagnosis.model_dump(exclude={"evidence"}))
+        self.assertEqual([ref.path.rsplit("/", 1)[-1] for ref in report.diagnosis.evidence], ["response", "order_change"])
+
+    def test_citation_only_retry_rejects_an_incomplete_or_changed_diagnosis(self):
+        region = pilot_region("V2-21", faulted=True)
+        for changes, kind in (({}, "evidence_validation"), ({"origin": "T1"}, "schema_validation")):
+            with self.subTest(changes=changes):
+                model = Mock()
+
+                def incomplete_repair(messages, **_):
+                    initial = cite_final_step(messages, "incorrect_action_execution", ["/order_change"])
+                    if model.invoke.call_count == 1:
+                        return initial
+                    return reply({"evidence": json.loads(initial.content)["evidence"], **changes})
+
+                model.invoke.side_effect = incomplete_repair
+                report = diagnose(region, model, require_direct_evidence=True, citation_only_retry=True)
+                self.assertEqual((report.source, report.attempts), ("invalid_model_output", 2))
+                self.assertEqual(report.diagnosis.status, "uncertain")
+                self.assertEqual(report.attempt_issues[0].retry_strategy, "citation_only")
+                self.assertEqual(report.attempt_issues[1].kind, kind)
+
+    def test_citation_only_retry_lets_model_reassess_without_supporting_evidence(self):
+        region = pilot_region("V2-21", faulted=False)
+        model = Mock()
+
+        def reconsider(messages, **_):
+            if model.invoke.call_count == 1:
+                return cite_final_step(messages, "incorrect_action_execution", ["/order_change"])
+            return reply({"status": "no_failure_observed", "summary": "The receipt matches the order state."})
+
+        model.invoke.side_effect = reconsider
+        report = diagnose(region, model, require_direct_evidence=True, citation_only_retry=True)
+        self.assertEqual((report.source, report.attempts), ("model", 2))
+        self.assertEqual(report.diagnosis.status, "no_failure_observed")
+        self.assertIsNone(report.attempt_issues[0].retry_strategy)
+        self.assertEqual(model.invoke.call_args.kwargs["format"], "json")
 
     def test_can_attribute_an_upstream_lower_scoring_agent_and_its_effects(self):
         model = Mock()

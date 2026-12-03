@@ -232,10 +232,15 @@ class DiagnosisDraft(Record):
     guidance: list[DraftGuidance] = Field(default_factory=list)
 
 
+class CitationRepair(Record):
+    evidence: list[Identifier] = Field(min_length=1)
+
+
 class AttemptIssue(Record):
     attempt: PositiveInt
     kind: Literal["empty_output", "output_limit", "invalid_json", "schema_validation", "evidence_validation"]
     detail: Text
+    retry_strategy: Literal["citation_only"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AnalysisResult(Record):
@@ -246,6 +251,7 @@ class AnalysisResult(Record):
     model: Identifier
     prompt_version: Literal[1, 2, 3] = 2
     require_direct_evidence: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
+    citation_only_retry: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
     seed_strategy: SeedStrategy
     source: Literal["model", "empty_region", "invalid_model_output"]
     attempts: NonNegativeInt

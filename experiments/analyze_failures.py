@@ -28,10 +28,14 @@ def main():
                         help="Analyst prompt version. Defaults to the Phase 10 prompt (2).")
     parser.add_argument("--require-direct-evidence", action="store_true",
                         help="Require direct citations for tool errors and action-state mismatches.")
+    parser.add_argument("--citation-only-retry", action="store_true",
+                        help="Retry just the citations when supporting evidence exists at the selected transition.")
     parser.add_argument("--context-window", type=int, default=16384, help="Ollama context size in tokens.")
     parser.add_argument("--max-output-tokens", type=int, default=2048, help="Ollama response budget in tokens.")
     parser.add_argument("--output-dir", type=Path, help="Destination for the diagnosis JSONL.")
     args = parser.parse_args()
+    if args.citation_only_retry and not args.require_direct_evidence:
+        parser.error("--citation-only-retry requires --require-direct-evidence.")
     if not 0 < args.max_output_tokens < args.context_window:
         parser.error("--max-output-tokens must be positive and smaller than --context-window.")
 
@@ -59,7 +63,7 @@ def main():
             for region, context in inputs:
                 report = analyze_region(
                     region, context, analyst, model_name=args.model, prompt_version=args.prompt_version,
-                    require_direct_evidence=args.require_direct_evidence,
+                    require_direct_evidence=args.require_direct_evidence, citation_only_retry=args.citation_only_retry,
                 )
                 statuses[report.diagnosis.status] += 1
                 sources[report.source] += 1
