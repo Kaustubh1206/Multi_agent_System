@@ -72,7 +72,7 @@ def policy_context(task, sections):
                           for rule in task["policy_rules"] if rule in sections)
 
 
-def run_mas(task, graph_factory=None, *, trace=None, capture_runtime=False):
+def run_mas(task, graph_factory=None, *, trace=None, capture_runtime=False, recovery_feedback=None):
     if graph_factory is None:
         from retail_mas.graph import build_graph
         graph_factory = build_graph
@@ -85,6 +85,8 @@ def run_mas(task, graph_factory=None, *, trace=None, capture_runtime=False):
     command = {"messages": [HumanMessage(content=messages[0])]}
     if task["context"]["customer_id"]:
         command["verified_user_id"] = task["context"]["customer_id"]
+    if recovery_feedback is not None:
+        command["recovery_feedback"] = recovery_feedback
     dataset_paths = resolve_dataset_paths()
     manifest = read_json(dataset_paths.manifest)
     sources = {path: path.read_bytes() for path in dataset_paths.reference_files(manifest)}

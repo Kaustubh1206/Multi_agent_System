@@ -9,7 +9,7 @@ from ..prompts import PROMPT_VERSION
 from ..prompts.policy import policy_system_prompt
 from ..state import RetailState
 from ..tools.lookup import get_policy
-from .common import call_tool, failure, finish, invoke_structured
+from .common import call_tool, failure, finish, invoke_structured, recovery_prompt
 
 
 policy_llm = specialist_model.with_structured_output(PolicyOutput).with_config(
@@ -59,7 +59,7 @@ def policy_node(state: RetailState) -> dict:
     events = []
     try:
         request = invoke_structured(policy_llm, [
-            SystemMessage(content=policy_system_prompt), *state["messages"],
+            SystemMessage(content=recovery_prompt(policy_system_prompt, state, "policy")), *state["messages"],
         ])
         policy = call_tool(get_policy, {"topic": request.topic}, events, state.get("runtime_database"))
         if policy["status"] != "found":

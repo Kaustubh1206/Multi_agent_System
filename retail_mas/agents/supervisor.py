@@ -13,7 +13,7 @@ from ..prompts import PROMPT_VERSION
 from ..prompts.supervisor import supervisor_system_prompt
 from ..state import RetailState
 from ..tools.order_actions import requested_action
-from .common import customer_id, failure, finish, invoke_structured
+from .common import customer_id, failure, finish, invoke_structured, recovery_prompt
 
 
 supervisor_llm = supervisor_model.with_structured_output(SupervisorOutput).with_config(
@@ -61,7 +61,7 @@ def supervisor_node(state: RetailState) -> dict:
                "identified_customer_id": customer_id(state)}
     try:
         response = invoke_structured(supervisor_llm, [
-            SystemMessage(content=supervisor_system_prompt + "\nKnown state: " + json.dumps(context)),
+            SystemMessage(content=recovery_prompt(supervisor_system_prompt, state, "supervisor") + "\nKnown state: " + json.dumps(context)),
             *messages,
         ])
     except Exception as exc:

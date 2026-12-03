@@ -6,6 +6,7 @@ from langgraph.graph import add_messages
 from typing_extensions import TypedDict
 
 from .objects import AgentName, Intent, OrderTopic
+from .recovery import RecoveryFeedback
 
 
 class IdentityState(TypedDict, total=False):
@@ -32,6 +33,7 @@ class RetailInput(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
     user_id: NotRequired[str | None]  # Conversational ID; not used for authorization.
     verified_user_id: NotRequired[str | None]  # Optional trusted application session input.
+    recovery_feedback: NotRequired[RecoveryFeedback]
 
 
 class RetailOutput(RetailInput):

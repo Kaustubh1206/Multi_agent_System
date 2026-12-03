@@ -14,7 +14,7 @@ from ..state import RetailState
 from ..tools.eligibility import check_order_eligibility
 from ..tools.lookup import get_order, owned_order
 from ..tools.order_actions import PendingAction, approved_refund, confirmation_choice, execute_order_action, requested_action
-from .common import EMAIL, call_tool, customer_id, failure, finish, invoke_structured
+from .common import EMAIL, call_tool, customer_id, failure, finish, invoke_structured, recovery_prompt
 
 
 order_llm = specialist_model.with_structured_output(OrderOutput).with_config(
@@ -186,7 +186,7 @@ def order_node(state: RetailState) -> dict:
         context = {"original_request": original_request, "assigned_topic": assigned_topic,
                    "order_id": order_id}
         request = invoke_structured(order_llm, [
-            SystemMessage(content=order_system_prompt + "\nAssigned task: " + json.dumps(context)),
+            SystemMessage(content=recovery_prompt(order_system_prompt, state, "order") + "\nAssigned task: " + json.dumps(context)),
             HumanMessage(content=original_request),
         ])
         # Clarification answers and a smaller model's classification cannot change

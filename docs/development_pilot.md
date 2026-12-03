@@ -166,3 +166,35 @@ failed pilot writes its report and exits with status 1. Give reruns a fresh
 output directory. This pilot measures the guarded system's recommendations.
 The effect of following those recommendations requires a separate controlled
 correction and guided re-execution experiment.
+
+## Run Phase 11 full re-execution
+
+Use the passing guidance report and original six-run collection. For each of
+the three injected failures, replay the original customer turns on a fresh
+fixture with blind retry, generic failure feedback, and MA-TRACE guidance
+addressed to the diagnosed agent. The cancellation case is eligible only
+after the recorded order state and ledger show the original run made no
+write. Each replay still requires customer confirmation and the normal
+ownership, eligibility, and transaction checks.
+
+```bash
+pilot=retail-v2-development-pairs-002
+output=results/development_pilot/$pilot
+uv run --frozen python -m experiments.evaluate_recovery \
+  --collection "$pilot" \
+  --guidance-report "$output/recovery_guidance/recovery_guidance_pilot.json" \
+  --output-dir "$output/phase11_reexecution"
+```
+
+The default comparison runs 18 executions. Within each fault schedule every
+method gets one full replay per case with the same model settings, inputs,
+and fault plan. `transient_cleared` models the original one-off fault ending
+before re-execution. `persistent` re-applies the fault from the recorded
+tool occurrence for every method. Use `--schedule` to select one schedule.
+
+The output contains new local traces and `recovery_evaluation.json`, with
+business and workflow checks, the original exact tool-sequence comparison,
+applied faults, agent, tool, and model call counts, and latency. Read results
+by schedule. When a transient fault clears and all methods succeed, that
+result measures recovery after fault clearance. The persistent comparison
+tests whether feedback helps when the same failure mechanism remains active.

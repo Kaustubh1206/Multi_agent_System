@@ -55,13 +55,13 @@ PILOT = (
 )
 
 
-def collect_execution(task, trace_dir, *, fault=None, baseline=None):
+def collect_execution(task, trace_dir, *, fault=None, baseline=None, recovery_feedback=None):
     injector = FaultInjector(fault) if fault else None
     path = trace_dir / f"{task['id']}-{uuid4()}.jsonl"
     trace = TraceRecorder(path, task_id=task["id"], tool_interceptor=injector)
     try:
         with trace:
-            case, checks = run_mas(task, trace=trace, capture_runtime=True)
+            case, checks = run_mas(task, trace=trace, capture_runtime=True, recovery_feedback=recovery_feedback)
     except Exception as error:
         if not trace.finished:
             raise

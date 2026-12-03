@@ -12,6 +12,21 @@ from pydantic import ValidationError
 from matrace.tracing.collector import observe_operation, observe_tool
 
 from ..objects import AgentResult, IdentityOutput, OrderOutput, PolicyOutput, SupervisorOutput
+from ..recovery import REPLAY_INSTRUCTIONS
+
+
+def recovery_prompt(prompt, state, agent):
+    # Track the field as consumed only when it contributes to an agent's prompt.
+    feedback = dict.get(state, "recovery_feedback")
+    if feedback is None or feedback.get("agent") not in (None, agent):
+        return prompt
+    instruction = REPLAY_INSTRUCTIONS.get((feedback.get("strategy"), feedback.get("agent")))
+    if instruction is None:
+        return prompt
+    return (
+        prompt + "\nRecovery feedback for this replay. Follow the original request, policy, authorization, and confirmation rules. "
+        + REPLAY_INSTRUCTIONS[(state["recovery_feedback"]["strategy"], feedback["agent"])]
+    )
 
 
 def invoke_structured(model, messages):
