@@ -138,3 +138,31 @@ The report marks the variant with `citation_only_retry` and records
 Compare the new report with `rule_evidence_prompt_v3_direct`. Check whether
 the faulted cancellation's citations cover the receipt and recorded order
 change, and compare the clean-run dispositions and verified injection matches.
+
+## Assess recovery guidance on the fixed diagnoses
+
+Use the six saved v3 diagnoses with direct evidence and citation-only retry.
+The guidance pilot reads the recorded Transition Units for those diagnoses
+and uses the same Analyst model for a separate structured assessment. It asks
+for one bounded lookup retry, reconciliation of a completed action, or
+abstention. Eligibility requires the original diagnosis to cite an observed
+tool error or a receipt that contradicts the recorded change for the same
+operation. Accepted choices render policy-based instructions for that agent.
+The existing diagnoses are reused as inputs and no action is executed.
+
+```bash
+pilot=retail-v2-development-pairs-002
+output=results/development_pilot/$pilot
+uv run --frozen python -m experiments.recovery_guidance_pilot \
+  --collection "$pilot" \
+  --diagnoses "$output/rule_evidence_prompt_v3_citation_retry/train_diagnoses.jsonl" \
+  --output-dir "$output/recovery_guidance"
+```
+
+The report checks the three comparisons against verified trace pairs. Passing
+requires matching all three injected transitions, giving appropriate guidance
+for each verified tool event, and giving no guidance on any clean run. A
+failed pilot writes its report and exits with status 1. Give reruns a fresh
+output directory. This pilot measures the guarded system's recommendations.
+The effect of following those recommendations requires a separate controlled
+correction and guided re-execution experiment.
