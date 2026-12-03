@@ -5,23 +5,25 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from pydantic import TypeAdapter
+from langchain_ollama import ChatOllama
+from ollama import ResponseError
 
-from dataset.paths import collection_artifact_path
+from dataset.paths import collection_artifact_path, contained_path
 from dataset.utils.file_utils import DATA_DIR, ROOT, publish_artifacts, read_json, read_jsonl, records_by_id
 from evaluation.deepeval.dataset import ACTION_TASKS, TASKS
 from evaluation.deepeval.runner import preflight
+from matrace.analyst.recovery_guidance import assess_recovery
 from matrace.analyst.schema import RecoveryGuidance
 from matrace.detection.dataset import load_collection
 from matrace.tracing.schema import ExecutionFinished, ModelCall, NodeInvocation, ToolCall
 from matrace.transitions.builder import read_trace
 from retail_mas.recovery import READ_CHECKS, RECONCILE
 
-from .run_fault_pilot import ExecutionLabel, FaultPlan, collect_execution
-from .validate_development_pilot import PLAN, evaluate_pilot
+from .recovery_cases import SCHEDULES, RecoveryManifest, ReplayCase, load_manifest_cases, require_no_committed_write
+from .run_fault_pilot import ExecutionLabel, collect_execution
+from .validate_development_pilot import evaluate_pilot
 
 
-SCHEDULES = ("transient_cleared", "persistent")
 METHODS = ("blind_retry", "generic_feedback", "matrace_guidance")
 GENERIC = {"agent": None, "strategy": "generic"}
 BUSINESS_CHECKS = {
@@ -47,7 +49,6 @@ def replay_inputs(data_dir, name, guidance_file):
         raise ValueError("The guidance report must cover all six verified development runs.")
 
     cases = records_by_id(TASKS + ACTION_TASKS, "id")
-    plans = {plan.task_id: plan.fault for plan in TypeAdapter(list[FaultPlan]).validate_json(PLAN.read_bytes())}
     inputs = []
     for pair in verified["pairs"]:
         task_id = pair["task_id"]
@@ -67,10 +68,11 @@ def replay_inputs(data_dir, name, guidance_file):
             raise ValueError(f"Guidance disagrees with the verified operation for {task_id}.")
 
         if pair["target_tool"] == "execute_order_action":
-            runtime = original.actual_outcome.get("runtime")
-            if not runtime or runtime != {"order_changes": [], "transactions": {}, "refund_amount_cents": 0}:
-                raise ValueError(f"The original action's recorded state and ledger must show no committed write for {task_id}.")
-        inputs.append((cases[task_id], plans[task_id], original, {"agent": guidance.agent, "strategy": strategy}))
+            require_no_committed_write(original)
+        inputs.append(ReplayCase(cases[task_id], original, {
+            "status": "guided", "strategy": strategy,
+            "diagnosis_transition_id": guidance.transition_id, "guidance": guidance.model_dump(mode="json"),
+        }))
     return inputs
 
 
@@ -99,14 +101,16 @@ def compare_replays(inputs, schedules, output):
     """Use a new graph, fixture, and fault injector for each single replay."""
     rows = []
     for schedule in schedules:
-        for task, fault, original, feedback in inputs:
-            replay_fault = fault.model_copy(update={"persistence": "persistent"}) if schedule == "persistent" else None
-            for method, advice in zip(METHODS, (None, GENERIC, feedback), strict=True):
-                trace_dir = output / "traces" / schedule / task["id"] / method
+        for case in inputs:
+            fault = case.original.fault
+            replay_fault = fault.model_copy(update={"persistence": "persistent", "duration_calls": None}) if schedule == "persistent" else None
+            for method, advice in zip(METHODS, (None, GENERIC, case.feedback), strict=True):
+                relative = Path("traces") / schedule / case.task["id"] / case.original.execution_id / method
+                trace_dir = contained_path(output, relative)
                 trace_dir.mkdir(parents=True)
-                label = collect_execution(task, trace_dir, fault=replay_fault, recovery_feedback=advice)
+                label = collect_execution(case.task, trace_dir, fault=replay_fault, recovery_feedback=advice)
                 [trace_path] = trace_dir.glob("*.jsonl")
-                rows.append({"task_id": task["id"], "original_execution_id": original.execution_id,
+                rows.append({"task_id": case.task["id"], "original_execution_id": case.original.execution_id,
                              "schedule": schedule, "method": method, "feedback_agent": advice["agent"] if advice else None,
                              **replay_row(label, trace_path, output)})
     return rows
@@ -131,28 +135,49 @@ def summarize(rows, schedules):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--collection", required=True, help="Verified Phase 10.5 development collection.")
-    parser.add_argument("--guidance-report", required=True, type=Path, help="Passing recovery_guidance_pilot.json.")
+    parser.add_argument("--collection", required=True, help="Source collection of paired clean and faulted runs.")
+    sources = parser.add_mutually_exclusive_group(required=True)
+    sources.add_argument("--guidance-report", type=Path, help="Passing recovery_guidance_pilot.json.")
+    sources.add_argument("--case-manifest", type=Path, help="JSON selection of verified source executions and schedules.")
+    parser.add_argument("--diagnoses", type=Path, help="Saved Analyst JSONL for the case manifest's split.")
     parser.add_argument("--data-dir", default=DATA_DIR, type=Path, help="Original trace, label, and manifest root.")
     parser.add_argument("--schedule", choices=SCHEDULES, action="append", help="Repeat to select schedules. Defaults to both.")
     parser.add_argument("--output-dir", type=Path, help="New destination for replay traces and the comparison report.")
     args = parser.parse_args()
-    schedules = tuple(dict.fromkeys(args.schedule or SCHEDULES))
-    output = args.output_dir or ROOT / "results" / "development_pilot" / args.collection / "phase11_reexecution"
+    if bool(args.case_manifest) != bool(args.diagnoses) or (args.case_manifest and args.schedule):
+        parser.error("Use --case-manifest with --diagnoses and define its schedules in the manifest.")
+    output = (args.output_dir or ROOT / "results" / "development_pilot" / args.collection / "phase11_reexecution").resolve()
     try:
         if output.exists():
             raise FileExistsError(f"Recovery output already exists: {output}. Choose another --output-dir.")
-        inputs = replay_inputs(args.data_dir, args.collection, args.guidance_report)
-        models = preflight(None)
+        if args.case_manifest:
+            selection = RecoveryManifest.model_validate_json(args.case_manifest.read_bytes())
+            schedules = selection.schedules
+            verified = load_manifest_cases(args.data_dir, args.collection, selection, args.diagnoses)
+            analyst_name = verified[0][3].model
+            models = preflight(analyst_name)
+            analyst = ChatOllama(model=analyst_name, temperature=0, reasoning=False, num_ctx=16384, num_predict=256)
+            inputs = [ReplayCase(task, original, {
+                **assess_recovery(report.diagnosis, graph, analyst),
+                "diagnosis_transition_id": report.diagnosis.failure_transition_id,
+            }) for task, original, graph, report in verified]
+            source = {"case_manifest": str(args.case_manifest), "diagnoses_file": str(args.diagnoses),
+                      "split": selection.split, "analyst_model": analyst_name}
+        else:
+            schedules = tuple(dict.fromkeys(args.schedule or SCHEDULES))
+            inputs = replay_inputs(args.data_dir, args.collection, args.guidance_report)
+            models = preflight(None)
+            source = {"guidance_report": str(args.guidance_report)}
         output.mkdir(parents=True)
         rows = compare_replays(inputs, schedules, output)
         summaries = summarize(rows, schedules)
         report = output / "recovery_evaluation.json"
-        payload = {"schema_version": 1, "collection": args.collection, "guidance_report": str(args.guidance_report),
+        payload = {"schema_version": 1, "collection": args.collection, **source,
                    "ollama_model_digests": models, "replays_per_method_per_case_per_schedule": 1,
+                   "cases": {case.original.execution_id: case.metadata() for case in inputs},
                    "summary": summaries, "executions": rows}
         publish_artifacts([(report, [json.dumps(payload, indent=2, allow_nan=False)])])
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, ResponseError) as error:
         parser.error(str(error))
 
     for row in summaries:

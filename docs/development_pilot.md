@@ -198,3 +198,51 @@ applied faults, agent, tool, and model call counts, and latency. Read results
 by schedule. When a transient fault clears and all methods succeed, that
 result measures recovery after fault clearance. The persistent comparison
 tests whether feedback helps when the same failure mechanism remains active.
+
+## Explore saved results in Streamlit
+
+```bash
+uv run --frozen streamlit run scripts/view_recovery.py
+```
+
+The viewer discovers `recovery_evaluation.json` reports under
+`results/development_pilot/`. Use `-- --reports-dir path/to/results --data-dir
+path/to/data` after the script name for an archive or another local collection.
+Select one or more report batches, then filter by schedule, task family, fault,
+agent, or method. The Task trace tab loads the selected original and replay
+JSONL files on demand. Keep the replay traces next to their report and the
+original traces and manifest together under the data directory.
+
+## Replay a larger set of verified cases
+
+Collect a fresh collection with `experiments.collect_traces` and its
+`--fault-plan` option. Build the candidate regions and save Analyst diagnoses
+for the split you want to replay. Create a selection JSON file with the
+**faulted execution IDs** from that collection's labels, one per entry.
+Each selected execution must link to a successful clean control in the same
+split. The runner checks fixture hashes, authored outcomes, raw trace evidence,
+and the applied tool event before replaying anything.
+
+```json
+{
+  "schema_version": 1,
+  "collection": "retail-v2-recovery-batch",
+  "split": "validation",
+  "schedules": ["transient_cleared", "persistent"],
+  "executions": ["faulted-execution-id-from-the-labels"]
+}
+```
+
+```bash
+uv run --frozen python -m experiments.evaluate_recovery \
+  --collection retail-v2-recovery-batch \
+  --case-manifest recovery_cases.json \
+  --diagnoses path/to/validation_diagnoses.jsonl
+```
+
+This mode supports recorded `get_order` and `identify_customer` timeouts or
+exceptions, and `execute_order_action` skipped writes with verified unchanged
+state and an empty ledger. It records recovery assessment status for every
+selected case. An Analyst abstention stays in the comparison and the guided
+arm replays without advice for that case. Every method gets the same number
+of replays under the selected schedules.

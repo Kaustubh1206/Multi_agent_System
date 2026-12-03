@@ -81,9 +81,9 @@ def read_run(label, execution, events, task, target, dataset_version):
     }
 
 
-def compare_pair(plan, clean_label, fault_label, clean, faulted):
+def paired_checks(fault, clean_label, fault_label, clean, faulted):
     locations = fault_label.applied_locations
-    checks = {
+    return {
         "independent_runs": clean["execution_id"] != faulted["execution_id"] and clean["trace_id"] != faulted["trace_id"],
         "fresh_fixtures": clean["fresh_fixture"] and faulted["fresh_fixture"],
         "scripted_turns_match": (
@@ -100,11 +100,15 @@ def compare_pair(plan, clean_label, fault_label, clean, faulted):
             and bool(faulted["failed_deterministic_checks"])
         ),
         "applied_location_matches_trace": (
-            fault_label.injection_applied and len(locations) == 1 and locations[0].occurrence == plan.fault.target_occurrence
+            fault_label.injection_applied and len(locations) == 1 and locations[0].occurrence == fault.target_occurrence
             and locations[0].tool_event_id == faulted["target_event_id"]
             and transition_id(locations[0].invocation_id) == faulted["target_transition_id"] == fault_label.injected_fault_transition
         ),
     }
+
+
+def compare_pair(plan, clean_label, fault_label, clean, faulted):
+    checks = paired_checks(plan.fault, clean_label, fault_label, clean, faulted)
     if plan.fault.effect == "timeout":
         checks["lookup_timeout_observed"] = (
             clean["tool_status"] == "found" and clean["tool_error_type"] is None
